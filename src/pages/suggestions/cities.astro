@@ -1,0 +1,110 @@
+---
+import { Lightbulb } from "@lucide/astro";
+import { actions } from "astro:actions";
+import SuggestionsLayout from "@src/layouts/SuggestionsLayout.astro";
+import PagedSection from "@src/components/PagedSection.astro";
+import RelativeTime from "@src/components/RelativeTime.astro";
+import SearchForm from "@src/components/SearchForm.astro";
+import { isProblem } from "@src/db/problem";
+import type { CitySuggestionStatus } from "@src/db/schema";
+import type { CityProgress } from "@src/cities/city-suggestions";
+import { successToast } from "@src/actions/toast";
+import { noCityText } from "@src/cities/geonames";
+import { regionAndCountry } from "@src/cities/country";
+import { addedCitiesHref, exploreCityHref, refusalPage, signInHref } from "@src/hrefs";
+import { parsePageRequest } from "@src/pagination";
+import { parseSearch } from "@src/params";
+
+const maxResults = 10;
+const query = parseSearch(Astro.url.searchParams);
+const { db } = Astro.locals;
+const { results = [], suggestions } = await db.load({
+  results: query ? db.citySuggestions.findCities(query, maxResults, db.viewer) : undefined,
+  suggestions: db.citySuggestions.listBy(db.viewer, parsePageRequest(Astro.url)),
+});
+const session = await Astro.locals.session();
+if (!session) {
+  return Astro.redirect(signInHref(Astro.url, "suggest-city"));
+}
+if (isProblem(results)) {
+  return Astro.rewrite(refusalPage[results.problem]);
+}
+if (isProblem(suggestions)) {
+  return Astro.rewrite(refusalPage[suggestions.problem]);
+}
+
+const progressLabels: Record<CityProgress, string> = {
+  suggested: "Suggested",
+  searching: "Being searched",
+  searched: "On Kebab Boxd",
+};
+const statusLabels: Record<CitySuggestionStatus, string> = { waiting: "Waiting", accepted: "Accepted" };
+
+const toast = successToast(Astro.locals, actions.cities.suggest, { title: "Thank you for the suggestion", text: "An admin will look at it." });
+---
+
+<SuggestionsLayout
+  kind="cities"
+  session={session}
+  title="Suggest a city"
+  description="Suggest a city whose kebab restaurants are missing from Kebab Boxd"
+  prefetchUrls={[addedCitiesHref]}
+  toast={toast}
+>
+  <SearchForm class="mt-6" id="city-query" label="Search for a city to suggest" value={query} placeholder="Search for your city" />
+  {query && results.length === 0 && <p class="t-body mt-4 text-fg-muted">{noCityText(query)}</p>}
+  {results.length > 0 && (
+    <ul class="list mt-4" aria-label="Cities">
+      {results.map((city) => (
+        <li class="list-row">
+          <div class="min-w-0 flex-1">
+            <p class="field-label truncate">{city.name}</p>
+            <p class="t-body-sm truncate text-fg-muted">{regionAndCountry(city)}</p>
+          </div>
+          {city.progress ? (
+            <span class="tag shrink-0">{progressLabels[city.progress]}</span>
+          ) : (
+            <form class="shrink-0" method="post" action={actions.cities.suggest}>
+              <input type="hidden" name="cityId" value={city.id} />
+              <input type="hidden" name="cityName" value={city.name} />
+              <button class="btn btn-primary btn-sm" type="submit" aria-label={`Suggest ${city.name}`}>
+                <Lightbulb size={16} aria-hidden="true" />Suggest
+              </button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+
+  {(suggestions.items.length > 0 || suggestions.isPastEnd) && (
+    <PagedSection class="mt-8" aria-label="Your suggestions" page={suggestions}>
+      <h2 slot="heading" class="mb-3">Your suggestions</h2>
+      <ul class="list">
+        {suggestions.items.map((suggestion) => {
+          const Title = suggestion.status === "accepted" ? "a" : "p";
+          return (
+            <li class="list-row">
+              <div class="min-w-0 flex-1">
+                <Title
+                  class:list={["field-label block truncate", { "list-row-link": suggestion.status === "accepted" }]}
+                  href={suggestion.status === "accepted" ? exploreCityHref(suggestion.name, suggestion.cityId) : undefined}
+                >
+                  {suggestion.name}
+                </Title>
+                <p class="t-body-sm truncate text-fg-muted">
+                  {regionAndCountry(suggestion)} · <RelativeTime date={suggestion.createdAt} />
+                </p>
+              </div>
+              <span class="tag shrink-0">{statusLabels[suggestion.status]}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </PagedSection>
+  )}
+
+  <p class="t-body-sm mt-6">
+    <a class="link" href={addedCitiesHref}>See the cities on Kebab Boxd</a>
+  </p>
+</SuggestionsLayout>

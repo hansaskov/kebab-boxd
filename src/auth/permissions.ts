@@ -41,6 +41,8 @@ interface Permissions {
 	"admin-console:view": undefined;
 	"city-search:start": undefined;
 	"city-list:update": undefined;
+	"city:suggest": undefined;
+	"city-suggestion:decide": undefined;
 }
 
 export type Permission = keyof Permissions;
@@ -110,6 +112,8 @@ const policies: { [P in Permission]: Policy<P> } = {
 	"admin-console:view": (subject) => isAdmin(subject),
 	"city-search:start": (subject) => isAdmin(subject),
 	"city-list:update": (subject) => isAdmin(subject),
+	"city:suggest": () => true,
+	"city-suggestion:decide": (subject) => isAdmin(subject),
 };
 
 function decide(viewer: Viewer, permission: Permission, resource: unknown[]): boolean {

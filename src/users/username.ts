@@ -10,6 +10,8 @@ export const reservedUsernames: ReadonlySet<string> = new Set([
   "api",
   "auth",
   "bucketlist",
+  "cities",
+  "city",
   "edit",
   "explore",
   "favorites",

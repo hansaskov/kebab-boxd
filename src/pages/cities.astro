@@ -1,0 +1,39 @@
+---
+import BaseLayout from "@src/layouts/BaseLayout.astro";
+import PagedSection from "@src/components/PagedSection.astro";
+import { regionAndCountry } from "@src/cities/country";
+import { plural } from "@src/plural";
+import { exploreCityHref, suggestHref } from "@src/hrefs";
+import { parsePageRequest } from "@src/pagination";
+
+const { db } = Astro.locals;
+const { cities } = await db.load({ cities: db.cities.listAdded(parsePageRequest(Astro.url)) });
+const session = await Astro.locals.session();
+---
+
+<BaseLayout
+  session={session}
+  title="Cities"
+  description="The cities whose kebab restaurants are on Kebab Boxd"
+  prefetchUrls={[suggestHref("cities")]}
+>
+  <h1>Cities</h1>
+
+  <PagedSection class="mt-4" aria-label="Cities" page={cities} empty="No city has been added yet.">
+    <ul class="list">
+      {cities.items.map((city) => (
+        <li class="list-row">
+          <div class="min-w-0 flex-1">
+            <a class="list-row-link field-label block truncate" href={exploreCityHref(city.name, city.cityId)}>{city.name}</a>
+            <p class="t-body-sm truncate text-fg-muted">{regionAndCountry(city)}</p>
+          </div>
+          <span class="tag shrink-0 tabular-nums">{plural(city.citySearch.approvedCount, "restaurant")}</span>
+        </li>
+      ))}
+    </ul>
+  </PagedSection>
+
+  <p class="t-body-sm mt-4 text-fg-muted">
+    Is your city missing? <a class="link" href={suggestHref("cities")}>Suggest it</a>.
+  </p>
+</BaseLayout>

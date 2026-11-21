@@ -1,0 +1,26 @@
+---
+import { actions } from "astro:actions";
+import type { ComponentProps } from "astro/types";
+import DecisionForm, { type Decision } from "@src/components/DecisionForm.astro";
+import type { CitySuggestionDecision } from "@src/cities/city-suggestions";
+
+interface Props extends Omit<ComponentProps<typeof DecisionForm>, "action" | "subjectField" | "choice" | "decisions" | "subject"> {
+  suggestion: { id: number; name: string };
+}
+
+const { suggestion, ...props } = Astro.props;
+
+const decisions: (Decision & { value: CitySuggestionDecision })[] = [
+  { value: "accepted", label: "Accept", accepts: true },
+  { value: "declined", label: "Decline", accepts: false },
+];
+---
+
+<DecisionForm
+  action={actions.admin.decideCitySuggestion}
+  subjectField={{ name: "citySuggestionId", value: suggestion.id }}
+  choice="decision"
+  decisions={decisions}
+  subject={suggestion.name}
+  {...props}
+/>

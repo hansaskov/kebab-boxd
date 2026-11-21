@@ -147,6 +147,15 @@ function insertBackground(tx: Transaction, scale: number) {
 		for (let event = 0; event < 10; event++) {
 			tx.insert(s.citySearchEvents).values({ citySearchId: searchId, message: `Asked server ${event}.` }).run();
 		}
+		tx.insert(s.addedCities)
+			.values({ cityId: 1000 + i, name: `Town ${i}`, countryCode: "DE", latitude: 50, longitude: 10, population: 50_000 + i, citySearchId: searchId })
+			.run();
+		tx.insert(s.citySuggestions)
+			.values({ suggestedBy: pick(userIds), cityId: 1000 + i, name: `Town ${i}`, countryCode: "DE", latitude: 50, longitude: 10, population: 50_000, status: "accepted", citySearchId: searchId, createdAt: backgroundTime(random) })
+			.run();
+		tx.insert(s.citySuggestions)
+			.values({ suggestedBy: pick(userIds), cityId: 5000 + i, name: `Village ${i}`, countryCode: "DE", latitude: 51, longitude: 11, population: 2_000, createdAt: backgroundTime(random) })
+			.run();
 	}
 }
 
@@ -237,7 +246,15 @@ function insertSubjects(tx: Transaction) {
 	);
 
 	const odenseRow: CityGroupRow = [2615876, "Odense", "South Denmark", "DK", odense.latitude, odense.longitude, 180_863, ["odense"]];
-	tx.insert(s.cityGroups).values({ prefix: "od", cities: JSON.stringify([odenseRow]) }).run();
+	const odderRow: CityGroupRow = [2615964, "Odder", "Central Jutland", "DK", 55.9731, 10.1533, 11_000, ["odder"]];
+	tx.insert(s.cityGroups).values({ prefix: "od", cities: JSON.stringify([odenseRow, odderRow]) }).run();
+	const citySuggestionId = (cityId: number, name: string) =>
+		tx
+			.insert(s.citySuggestions)
+			.values({ suggestedBy: viewerId, cityId, name, countryCode: "DK", latitude: 55.3, longitude: 10.7, population: 17_000, createdAt: next() })
+			.returning({ id: s.citySuggestions.id })
+			.get().id;
+	const citySuggestionIds = { toAccept: citySuggestionId(2615964 + 1, "Nyborg"), toDecline: citySuggestionId(2615964 + 2, "Faaborg") };
 	tx.insert(s.cityListUpdates).values({ requestedBy: adminId, status: "finished", cityCount: 170_000, createdAt: next() }).run();
 	const citySearchId = tx
 		.insert(s.citySearches)
@@ -247,6 +264,9 @@ function insertSubjects(tx: Transaction) {
 	for (let event = 0; event < 20; event++) {
 		tx.insert(s.citySearchEvents).values({ citySearchId, message: `Asked server ${event}.`, createdAt: next() }).run();
 	}
+	tx.insert(s.addedCities)
+		.values({ cityId: odenseRow[0], name: "Odense", countryCode: "DK", ...odense, population: odenseRow[6], citySearchId })
+		.run();
 	for (let i = 0; i < 4; i++) {
 		insertRestaurant(tx, `Found Kebab ${i}`, {
 			latitude: odense.latitude + 0.045,
@@ -294,6 +314,8 @@ function insertSubjects(tx: Transaction) {
 			failingPlace: candidateId("node/103", "Durum Corner", svendborg.latitude, svendborg.longitude + 0.004),
 		},
 		queuedSuggestionIds: suggestionIds.slice(1),
+		citySuggestionIds,
+		odderId: odderRow[0],
 		center: odense,
 	};
 }

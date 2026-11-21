@@ -3,7 +3,9 @@ import type { Database } from "@src/db";
 import { isProblem } from "@src/db/problem";
 import type { Place } from "@src/restaurants/google-maps";
 import type { Address } from "@src/restaurants/nominatim";
-import { createTestDatabase, insertUser } from "@src/tests/database";
+import AdminRestaurantsPage from "@src/pages/admin/restaurants/index.astro";
+import { renderPage } from "@src/tests/container";
+import { createTestDatabase, insertRestaurant, insertUser, signIn } from "@src/tests/database";
 
 const shareLink = "https://maps.app.goo.gl/XEqFEXq6aNBqJRFJA";
 
@@ -49,10 +51,29 @@ describe("the SuggestionQueue", () => {
 		expect(await finish({ ...shawarmaVillage, googleMapsId: "0x1:0x3", name: "Doner Village", latitude: 55.3962 })).toBe("suggested");
 		expect(await finish({ ...shawarmaVillage, googleMapsId: "0x1:0x4", name: "Døner Village", latitude: 56.1567, longitude: 10.2108 })).toBe("suggested");
 
-		await db.restaurants.decide(admin.id, [first.id], "approved");
+		await db.restaurants.decide(admin.id, first.id, "approved");
 		expect(await finish({ ...shawarmaVillage, name: "Døner Village" })).toBe("duplicate");
 
-		await db.restaurants.decide(admin.id, [first.id], "rejected");
+		await db.restaurants.decide(admin.id, first.id, "rejected");
 		expect(await finish({ ...shawarmaVillage, name: "Døner Village" })).toBe("suggested");
+	});
+});
+
+describe("the Restaurants of the admin console", () => {
+	it("give each Restaurant its own decision, and offer none for several at once", async () => {
+		const { client, db } = createTestDatabase();
+		const admin = insertUser(client, "root_admin", "admin");
+		insertRestaurant(client, "Mangal Express");
+		insertRestaurant(client, "Bosporus Grill", { status: "approved" });
+		const session = await signIn(db, admin.id);
+
+		const waiting = await renderPage(AdminRestaurantsPage, { db, session }, "/admin/restaurants");
+		const approved = await renderPage(AdminRestaurantsPage, { db, session }, "/admin/restaurants?status=approved");
+
+		expect(waiting.html).toContain('aria-label="Approve Mangal Express"');
+		expect(waiting.html).toContain('aria-label="Reject Mangal Express"');
+		expect(approved.html).toContain('aria-label="Reject Bosporus Grill"');
+		expect(approved.html).not.toContain('aria-label="Approve Bosporus Grill"');
+		expect([waiting.html, approved.html].join("")).not.toMatch(/type="checkbox"|selected<\/button>/);
 	});
 });

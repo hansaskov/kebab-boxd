@@ -1,0 +1,40 @@
+---
+import { Check, X } from "@lucide/astro";
+import type { HTMLAttributes } from "astro/types";
+
+export interface Decision {
+  value: string;
+  label: string;
+  accepts: boolean;
+}
+
+interface Props extends HTMLAttributes<"form"> {
+  action: string;
+  subjectField: { name: string; value: number };
+  choice: string;
+  decisions: Decision[];
+  subject: string;
+  compact?: boolean;
+}
+
+const { action, subjectField, choice, decisions, subject, compact = false, class: className, ...props } = Astro.props;
+---
+
+<form class:list={["flex shrink-0 gap-2", className]} method="post" action={action} {...props}>
+  <input type="hidden" name={subjectField.name} value={subjectField.value} />
+  {decisions.map(({ value, label, accepts }) => {
+    const Icon = accepts ? Check : X;
+    return (
+      <button
+        class:list={["btn btn-sm", accepts ? "btn-primary" : "btn-danger", { "max-sm:w-9 max-sm:px-0": compact }]}
+        type="submit"
+        name={choice}
+        value={value}
+        aria-label={`${label} ${subject}`}
+      >
+        <Icon size={16} aria-hidden="true" />
+        <span class:list={{ "max-sm:sr-only": compact }}>{label}</span>
+      </button>
+    );
+  })}
+</form>

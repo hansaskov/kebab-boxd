@@ -13,7 +13,11 @@ export type Problem =
 				| "city-not-found"
 				| "city-search-running"
 				| "city-search-not-found"
-				| "city-search-finished";
+				| "city-search-finished"
+				| "city-searched"
+				| "city-suggested"
+				| "city-suggestions-full"
+				| "city-suggestion-not-found";
 	  };
 
 export type Refused = Extract<Problem, { problem: Refusal }>;

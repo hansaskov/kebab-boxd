@@ -1,6 +1,7 @@
 import { createAccounts } from "@src/auth/accounts.db";
 import { createCities } from "@src/cities/cities.db";
 import { createCitySearches } from "@src/cities/city-searches.db";
+import { createCitySuggestions } from "@src/cities/city-suggestions.db";
 import type { Client } from "@src/db/client";
 import { createCollections } from "@src/restaurants/collections.db";
 import { createFollows } from "@src/follows/follows.db";
@@ -30,6 +31,7 @@ export function createDatabase(client: Client, pictures: PictureStore) {
 		accounts: createAccounts(client),
 		cities: createCities(client, wake),
 		citySearches: createCitySearches(client, wake),
+		citySuggestions: createCitySuggestions(client, wake),
 		collections: createCollections(client),
 		follows: createFollows(client),
 		history: createHistory(client),

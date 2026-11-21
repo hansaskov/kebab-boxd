@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { DatabaseRequest } from "@src/db/remote";
 import AdminPage from "@src/pages/admin/index.astro";
 import AdminCitiesPage from "@src/pages/admin/cities/index.astro";
+import CitiesPage from "@src/pages/cities.astro";
 import AdminCitySearchPage from "@src/pages/admin/cities/searches/[id].astro";
 import AdminRestaurantsPage from "@src/pages/admin/restaurants/index.astro";
 import AdminUsersPage from "@src/pages/admin/users/index.astro";
@@ -16,7 +17,8 @@ import LoginPage from "@src/pages/login.astro";
 import NotificationsPage from "@src/pages/notifications.astro";
 import PrivacyPage from "@src/pages/privacy.astro";
 import RestaurantPage from "@src/pages/restaurants/[id].astro";
-import SuggestPage from "@src/pages/restaurants/suggest.astro";
+import SuggestRestaurantPage from "@src/pages/suggestions/restaurants.astro";
+import SuggestCityPage from "@src/pages/suggestions/cities.astro";
 import NewReviewPage from "@src/pages/reviews/new.astro";
 import ReviewPage from "@src/pages/reviews/[id]/index.astro";
 import EditReviewPage from "@src/pages/reviews/[id]/edit.astro";
@@ -83,6 +85,8 @@ const pagesOf: Record<"visitor" | keyof Fixture["sessions"], PageCase[]> = {
 		at(ExplorePage, "/explore?q=odense"),
 		at(ExplorePage, "/explore?q=odense&lucky="),
 		at(ExplorePage, "/explore?lucky="),
+		at(ExplorePage, "/explore?q="),
+		at(ExplorePage, "/explore?q=nowhere"),
 		at(SearchPage, "/search"),
 		at(SearchPage, "/search?q=grill"),
 		at(SearchPage, "/search?q=odense"),
@@ -93,6 +97,7 @@ const pagesOf: Record<"visitor" | keyof Fixture["sessions"], PageCase[]> = {
 		profileOf("ada", "?tab=followers"),
 		profileOf("cleo"),
 		at(PrivacyPage, "/privacy"),
+		at(CitiesPage, "/cities"),
 		at(LoginPage, "/login"),
 	],
 	bob: [
@@ -112,7 +117,9 @@ const pagesOf: Record<"visitor" | keyof Fixture["sessions"], PageCase[]> = {
 		profileOf("cleo"),
 		at(NotificationsPage, "/notifications"),
 		at(NewReviewPage, "/reviews/new?restaurant={restaurant}"),
-		at(SuggestPage, "/restaurants/suggest"),
+		at(SuggestRestaurantPage, "/suggestions/restaurants"),
+		at(SuggestCityPage, "/suggestions/cities"),
+		at(SuggestCityPage, "/suggestions/cities?q=odense"),
 		settingsOf(SettingsPage, ""),
 		settingsOf(ProfileSettingsPage, "/profile"),
 		settingsOf(LocationSettingsPage, "/location"),
@@ -131,6 +138,7 @@ const pagesOf: Record<"visitor" | keyof Fixture["sessions"], PageCase[]> = {
 		at(AdminRestaurantsPage, "/admin/restaurants?search={search}"),
 		at(AdminCitiesPage, "/admin/cities"),
 		at(AdminCitiesPage, "/admin/cities?q=odense"),
+		at(AdminCitiesPage, "/admin/cities?list=searched"),
 		at(AdminCitySearchPage, "/admin/cities/searches/{search}", { id: "{search}" }),
 	],
 };

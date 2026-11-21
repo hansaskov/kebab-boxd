@@ -8,7 +8,7 @@ import Toast from "@src/components/Toast.astro";
 import SpeculationsAPI from "@src/components/SpeculationsAPI.astro";
 import { can } from "@src/auth/permissions";
 import { failureToast } from "@src/actions/toast";
-import { feedHref, homeHref, profileHref, searchHref, settingsHref, signInHref } from "@src/hrefs";
+import { feedHref, homeHref, profileHref, searchHref, settingsHref, signInHref, suggestHref, suggestionsHref } from "@src/hrefs";
 import type { SessionWithUser } from "@src/auth/sessions.db";
 
 interface Props extends ComponentProps<typeof SpeculationsAPI> {
@@ -53,11 +53,12 @@ const accountMenu = user && {
   profile: profileHref(user.username),
   settings: settingsHref(user.username),
   firstSettingsSection: settingsHref(user.username, "profile"),
-  suggest: "/restaurants/suggest",
+  suggestions: suggestionsHref,
+  suggest: suggestHref("restaurants"),
   admin: can(user, "admin-console:view") ? "/admin" : undefined,
 };
 const isOnAccountPage =
-  accountMenu !== undefined && [accountMenu.profile, accountMenu.settings, accountMenu.suggest, accountMenu.admin].some((href) => href && isUnder(href));
+  accountMenu !== undefined && [accountMenu.profile, accountMenu.settings, accountMenu.suggestions, accountMenu.admin].some((href) => href && isUnder(href));
 const login = !user && pathname !== signInHref() ? signInHref(Astro.url) : undefined;
 ---
 
@@ -148,7 +149,7 @@ const login = !user && pathname !== signInHref() ? signInHref(Astro.url) : undef
                   </a>
                 </li>
                 <li>
-                  <a href={accountMenu.suggest} aria-current={current(accountMenu.suggest)}>
+                  <a href={accountMenu.suggest} aria-current={isUnder(accountMenu.suggestions) ? "page" : undefined}>
                     <Lightbulb size={16} aria-hidden="true" />Suggestions
                   </a>
                 </li>

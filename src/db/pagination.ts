@@ -69,6 +69,10 @@ function parserFor(column: Column): (text: string) => unknown {
 	return (text) => text;
 }
 
+export function emptyPage({ cursor }: PageRequest): Page<never> {
+	return { items: [], previous: undefined, next: undefined, isPastEnd: cursor !== undefined && "after" in cursor };
+}
+
 export function cursorList<
 	Name extends TableName,
 	const Keys extends readonly [Key<SchemaTable<Name>>, ...Key<SchemaTable<Name>>[]],

@@ -28,8 +28,11 @@ describe("the counts the admin pages show", () => {
 		insertRestaurant(client, "Shawarma Palace", { status: "approved" });
 		expect(await counts()).toEqual({ approved: 1, pending: 3, rejected: 0 });
 
-		await db.restaurants.decide(admin.id, ids.slice(0, 2), "rejected");
-		await db.restaurants.decide(admin.id, ids.slice(1), "approved");
+		const [kebabHuset, donerCorner, gyrosKing] = ids as [number, number, number];
+		await db.restaurants.decide(admin.id, kebabHuset, "rejected");
+		await db.restaurants.decide(admin.id, donerCorner, "rejected");
+		await db.restaurants.decide(admin.id, donerCorner, "approved");
+		await db.restaurants.decide(admin.id, gyrosKing, "approved");
 
 		expect(await counts()).toEqual({ approved: 3, pending: 0, rejected: 1 });
 		expect(await counts()).toEqual(recountedRestaurants(client));

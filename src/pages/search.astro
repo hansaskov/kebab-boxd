@@ -2,14 +2,15 @@
 import BaseLayout from "@src/layouts/BaseLayout.astro";
 import CityList from "@src/cities/CityList.astro";
 import PagedSection from "@src/components/PagedSection.astro";
+import PreviewSection from "@src/components/PreviewSection.astro";
 import PersonList from "@src/users/PersonList.astro";
 import RestaurantList from "@src/restaurants/RestaurantList.astro";
 import SearchForm from "@src/components/SearchForm.astro";
 import TabNav from "@src/components/TabNav.astro";
 import { personSorts, type PersonSort } from "@src/users/users";
-import { restaurantSorts, type RestaurantSort } from "@src/restaurants/restaurants";
+import { restaurantSorts, withCityAndReviews, type RestaurantSort } from "@src/restaurants/restaurants";
 import { parseOption, parseSearch } from "@src/params";
-import { searchTypes, type SearchType } from "@src/hrefs";
+import { searchTypes, suggestHref, type SearchType } from "@src/hrefs";
 import type { City } from "@src/cities/cities.db";
 import { noCityText } from "@src/cities/geonames";
 import { firstPageHref, parsePageRequest, type Page, type PageRequest } from "@src/pagination";
@@ -45,12 +46,6 @@ const restaurantPage = results.key === "restaurants" ? results.result : undefine
 const personPage = results.key === "people" ? results.result : undefined;
 
 const noPeople = search ? `No one matches “${search}”.` : "There is no one here yet.";
-
-const withDetails = (restaurants: NonNullable<typeof restaurantPage>["items"]) =>
-  restaurants.map((restaurant) => ({
-    ...restaurant,
-    details: [restaurant.location.city, `${restaurant.reviewCount} ${restaurant.reviewCount === 1 ? "review" : "reviews"}`],
-  }));
 
 const typeHref = (option: SearchType) => firstPageHref(Astro.url, { type: option === "all" ? undefined : option, sort: undefined });
 const typeLabels: Record<SearchType, string> = { all: "All", cities: "Cities", restaurants: "Restaurants", people: "People" };
@@ -99,42 +94,30 @@ const personSortTabs = sortTab(personSorts, personSort, {
   {preview && (
     <div class="mt-6 flex flex-col gap-8">
       {preview.cities && preview.cities.items.length > 0 && (
-        <section aria-labelledby="cities-heading">
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="cities-heading">Cities</h2>
-            {preview.cities.next && <a class="t-body-sm link" href={typeHref("cities")}>All cities</a>}
-          </div>
+        <PreviewSection id="cities" heading="Cities" more={preview.cities.next && { href: typeHref("cities"), label: "All cities" }}>
           <CityList class="mt-3" cities={preview.cities.items} search={search} />
-        </section>
+        </PreviewSection>
       )}
 
-      <section aria-labelledby="restaurants-heading">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="restaurants-heading">Restaurants</h2>
-          {preview.restaurants.next && <a class="t-body-sm link" href={typeHref("restaurants")}>All restaurants</a>}
-        </div>
+      <PreviewSection id="restaurants" heading="Restaurants" more={preview.restaurants.next && { href: typeHref("restaurants"), label: "All restaurants" }}>
         {preview.restaurants.items.length === 0 ? (
           <p class="t-body mt-2 text-fg-muted">
             {search
-              ? <>No restaurants match “{search}”. <a class="link" href="/restaurants/suggest">Suggest it</a>.</>
+              ? <>No restaurants match “{search}”. <a class="link" href={suggestHref("restaurants")}>Suggest it</a>.</>
               : "There are no restaurants yet."}
           </p>
         ) : (
-          <RestaurantList class="mt-3" restaurants={withDetails(preview.restaurants.items)} />
+          <RestaurantList class="mt-3" restaurants={withCityAndReviews(preview.restaurants.items)} />
         )}
-      </section>
+      </PreviewSection>
 
-      <section aria-labelledby="people-heading">
-        <div class="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="people-heading">People</h2>
-          {preview.people.next && <a class="t-body-sm link" href={typeHref("people")}>All people</a>}
-        </div>
+      <PreviewSection id="people" heading="People" more={preview.people.next && { href: typeHref("people"), label: "All people" }}>
         {preview.people.items.length === 0 ? (
           <p class="t-body mt-2 text-fg-muted">{noPeople}</p>
         ) : (
           <PersonList class="mt-3" people={preview.people.items} viewer={viewer} />
         )}
-      </section>
+      </PreviewSection>
     </div>
   )}
 
@@ -150,10 +133,10 @@ const personSortTabs = sortTab(personSorts, personSort, {
       <PagedSection class="mt-4" aria-label="Restaurants" page={restaurantPage}>
         <Fragment slot="empty">
           {search
-            ? <>No restaurants match “{search}”. <a class="link" href="/restaurants/suggest">Suggest it</a>.</>
+            ? <>No restaurants match “{search}”. <a class="link" href={suggestHref("restaurants")}>Suggest it</a>.</>
             : "There are no restaurants yet."}
         </Fragment>
-        <RestaurantList restaurants={withDetails(restaurantPage.items)} />
+        <RestaurantList restaurants={withCityAndReviews(restaurantPage.items)} />
       </PagedSection>
     </>
   )}

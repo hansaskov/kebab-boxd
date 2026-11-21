@@ -1,0 +1,21 @@
+---
+import { Lightbulb } from "@lucide/astro";
+import type { ComponentProps } from "astro/types";
+import SearchForm from "@src/components/SearchForm.astro";
+import { suggestHref } from "@src/hrefs";
+
+interface Props extends Omit<ComponentProps<typeof SearchForm>, "value" | "label" | "placeholder"> {
+  search: string;
+}
+
+const { search, ...props } = Astro.props;
+---
+
+<section class="mx-auto flex min-h-[60dvh] max-w-xl flex-col items-center justify-center text-center">
+  <h1>{search ? `No city or restaurant matches “${search}”` : "No city or restaurant found"}</h1>
+  <SearchForm class="mt-6 w-full" label="Find a city or restaurant" value={search} placeholder="Search for a city or restaurant" {...props} />
+  <div class="mt-6 flex flex-wrap justify-center gap-3">
+    <a class="btn btn-primary btn-md" href={suggestHref("cities", search)}><Lightbulb size={16} aria-hidden="true" />Suggest a city</a>
+    <a class="btn btn-secondary btn-md" href={suggestHref("restaurants")}><Lightbulb size={16} aria-hidden="true" />Suggest a restaurant</a>
+  </div>
+</section>

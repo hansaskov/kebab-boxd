@@ -81,7 +81,11 @@ function mapOf(db: MeasuredDatabase, zoom: number) {
 const explorePage: PageRequest = { limit: 5, cursor: undefined };
 
 function exploreAt(db: MeasuredDatabase, zoom: number, page = explorePage) {
-	return db.measure("restaurants", "explore", { search: "", cityId: undefined, requested: { center: db.subjects.center, zoom }, page }, null);
+	return db.measure("restaurants", "explore", { search: undefined, cityId: undefined, requested: { center: db.subjects.center, zoom }, page }, null);
+}
+
+function nextPageOf(explored: Awaited<ReturnType<typeof exploreAt>>["value"]) {
+	return explored.found ? explored.mostReviewed?.next : undefined;
 }
 
 describeCalls("the rows each call of the database reads to show a page", {
@@ -152,6 +156,19 @@ describeCalls("the rows each call of the database reads to show a page", {
 		measure: (db) => db.measure("restaurants", "list", "fu", "top-rated", page),
 		budget: 150,
 	},
+	"restaurants.listNamed, the Restaurants named like a search on the explore page": {
+		measure: (db) => db.measure("restaurants", "listNamed", "kebab", "popular", preview),
+		budget: 200,
+	},
+	"restaurants.listNamed, with a search few names match": {
+		measure: (db) => db.measure("restaurants", "listNamed", "funen kebab 2", "popular", preview),
+		budget: 40,
+	},
+	"restaurants.listNamed, with a search no name matches": {
+		measure: (db) => db.measure("restaurants", "listNamed", "odense", "popular", preview),
+		budget: 10,
+		findsNothing: "no Restaurant is named Odense",
+	},
 	"restaurants.listClusters, the map of a part of a city": {
 		measure: (db) => mapOf(db, 14),
 		budget: 200,
@@ -188,7 +205,7 @@ describeCalls("the rows each call of the database reads to show a page", {
 	"restaurants.explore, the next page of the most reviewed in a city": {
 		measure: async (db) => {
 			const first = await exploreAt(db, 13);
-			return exploreAt(db, 13, { ...explorePage, cursor: first.value.mostReviewed?.next });
+			return exploreAt(db, 13, { ...explorePage, cursor: nextPageOf(first.value) });
 		},
 		budget: 350,
 		limitedBy: "the stored cells and the places in view, which the size of the map limits",
@@ -201,7 +218,7 @@ describeCalls("the rows each call of the database reads to show a page", {
 	"restaurants.explore, the next page of the most reviewed in a continent": {
 		measure: async (db) => {
 			const first = await exploreAt(db, 4);
-			return exploreAt(db, 4, { ...explorePage, cursor: first.value.mostReviewed?.next });
+			return exploreAt(db, 4, { ...explorePage, cursor: nextPageOf(first.value) });
 		},
 		budget: 450,
 		limitedBy: "the stored cells in view, which the size of the map limits",
@@ -334,6 +351,27 @@ describeCalls("the rows each call of the database reads for the Admins", {
 	"citySearches.findCities, for an Admin": {
 		measure: (db) => db.measure("citySearches", "findCities", "odense", 20, db.subjects.adminId),
 		budget: 5,
+	},
+	"citySuggestions.listWaiting": {
+		measure: (db) => db.measure("citySuggestions", "listWaiting", db.subjects.adminId, page),
+		budget: 30,
+	},
+	"cities.counts": {
+		measure: (db) => db.measure("cities", "counts", db.subjects.adminId),
+		budget: 5,
+		scansTable: "it reads the two counts the triggers keep",
+	},
+	"cities.listAdded": {
+		measure: (db) => db.measure("cities", "listAdded", page),
+		budget: 25,
+	},
+	"citySuggestions.findCities": {
+		measure: (db) => db.measure("citySuggestions", "findCities", "od", 10, db.subjects.viewerId),
+		budget: 10,
+	},
+	"citySuggestions.listBy": {
+		measure: (db) => db.measure("citySuggestions", "listBy", db.subjects.viewerId, page),
+		budget: 10,
 	},
 });
 
@@ -518,7 +556,7 @@ describeCalls("the rows each write to the database reads", {
 		budget: 100,
 	},
 	"restaurants.decide": {
-		measure: (db) => db.measure("restaurants", "decide", db.subjects.adminId, [db.subjects.pendingRestaurantId], "approved"),
+		measure: (db) => db.measure("restaurants", "decide", db.subjects.adminId, db.subjects.pendingRestaurantId, "approved"),
 		budget: 60,
 	},
 	"users.setRole": {
@@ -552,6 +590,18 @@ describeCalls("the rows each write to the database reads", {
 			await db.measure("citySearches", "retryCandidateLater", db.subjects.candidateIds.failingPlace, new Date(), "Nominatim did not answer");
 			return db.measure("citySearches", "retry", db.subjects.adminId, db.subjects.addingSearchId);
 		},
+		budget: 20,
+	},
+	"citySuggestions.suggest": {
+		measure: (db) => db.measure("citySuggestions", "suggest", db.subjects.authorId, db.subjects.odderId, "Odder"),
+		budget: 20,
+	},
+	"citySuggestions.decide, to accept": {
+		measure: (db) => db.measure("citySuggestions", "decide", db.subjects.adminId, db.subjects.citySuggestionIds.toAccept, "accepted"),
+		budget: 20,
+	},
+	"citySuggestions.decide, to decline": {
+		measure: (db) => db.measure("citySuggestions", "decide", db.subjects.adminId, db.subjects.citySuggestionIds.toDecline, "declined"),
 		budget: 20,
 	},
 	"citySearches.start": {

@@ -96,10 +96,11 @@ describe("the cells of the map", () => {
 		insertRestaurant(client, "Paris Kebab", { status: "approved", latitude: 48.85, longitude: 2.35 });
 		expectCellsOfRestaurants(client);
 
-		await db.restaurants.decide(admin.id, [pending.id], "approved");
+		await db.restaurants.decide(admin.id, pending.id, "approved");
 		expectCellsOfRestaurants(client);
 
-		await db.restaurants.decide(admin.id, [odense[0]!.id, odense[3]!.id], "rejected");
+		await db.restaurants.decide(admin.id, odense[0]!.id, "rejected");
+		await db.restaurants.decide(admin.id, odense[3]!.id, "rejected");
 		expectCellsOfRestaurants(client);
 
 		await writeReview(db, ada.id, twin!.id, 6);
@@ -110,8 +111,8 @@ describe("the cells of the map", () => {
 		await writeReview(db, ada.id, otherTwin!.id, 6);
 		expectCellsOfRestaurants(client);
 
-		await db.restaurants.decide(admin.id, [otherTwin!.id], "rejected");
-		await db.restaurants.decide(admin.id, [otherTwin!.id], "approved");
+		await db.restaurants.decide(admin.id, otherTwin!.id, "rejected");
+		await db.restaurants.decide(admin.id, otherTwin!.id, "approved");
 		expectCellsOfRestaurants(client);
 
 		allowed(await db.users.ban(admin.id, "ada"));

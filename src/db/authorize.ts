@@ -1,6 +1,5 @@
 import { can, refusal, type Resource, type ResourcePermission, type Subject, type SubjectPermission, type UserPermission, type Viewer } from "@src/auth/permissions";
 import type { Client, Transaction } from "@src/db/client";
-import { chunks, durableSqliteLimits } from "@src/db/limits";
 import type { Problem, Refused } from "@src/db/problem";
 import { isFollowedBy, isListedReview, reviewAuthor } from "@src/db/visibility";
 
@@ -41,25 +40,6 @@ export function authorizedSubjectWrite<T>(client: Client, actorId: number, permi
 	const run = (tx: Transaction): T | Problem => {
 		const actor = findActor(tx, actorId);
 		return actor && !actor.bannedAt && can(actor, permission) ? write(tx) : { problem: "forbidden", permission };
-	};
-	return client.transaction(run as (tx: Transaction) => Problem) as T | Problem;
-}
-
-export function authorizedWriteAll<P extends ResourcePermission, R extends Resource<P>, T>(
-	client: Client,
-	actorId: number,
-	permission: P,
-	findResources: (tx: Transaction) => (R | undefined)[],
-	write: (tx: Transaction, resources: R[]) => T,
-): T | Problem {
-	const run = (tx: Transaction): T | Problem => {
-		const actor = findActor(tx, actorId);
-		const resources = findResources(tx);
-		for (const resource of resources) {
-			const refused = !actor || actor.bannedAt ? "forbidden" : refusal(actor, permission, resource);
-			if (refused) return { problem: refused, permission };
-		}
-		return write(tx, resources as R[]);
 	};
 	return client.transaction(run as (tx: Transaction) => Problem) as T | Problem;
 }
@@ -118,15 +98,6 @@ const targetRestaurantColumns = { id: true, status: true, suggestedBy: true } as
 
 export function findTargetRestaurant(tx: Transaction, id: number) {
 	return tx.query.restaurants.findFirst({ columns: targetRestaurantColumns, where: { id } }).sync();
-}
-
-export function findTargetRestaurants(tx: Transaction, ids: number[]) {
-	const found = new Map(
-		chunks(ids, durableSqliteLimits.variableNumber)
-			.flatMap((chunk) => tx.query.restaurants.findMany({ columns: targetRestaurantColumns, where: { id: { in: chunk } } }).sync())
-			.map((restaurant) => [restaurant.id, restaurant]),
-	);
-	return ids.map((id) => found.get(id));
 }
 
 export function findTargetReview(tx: Transaction, id: number, actorId: number) {

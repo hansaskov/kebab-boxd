@@ -3,18 +3,20 @@ import BaseLayout from "@src/layouts/BaseLayout.astro";
 import TabNav from "@src/components/TabNav.astro";
 import { isProblem } from "@src/db/problem";
 import { adminTabs } from "@src/admin/tabs";
-import { refusalPage, signInHref } from "@src/hrefs";
+import { addedCitiesHref, adminCitiesHref, refusalPage, signInHref } from "@src/hrefs";
 
 const { db } = Astro.locals;
-const { users, restaurants } = await db.load({
+const { users, restaurants, cities, cityList } = await db.load({
   users: db.users.countByFilter(db.viewer),
   restaurants: db.restaurants.countByStatus(db.viewer),
+  cities: db.cities.counts(db.viewer),
+  cityList: db.cities.status(db.viewer),
 });
 const session = await Astro.locals.session();
 if (!session) {
   return Astro.redirect(signInHref(Astro.url, "admin"));
 }
-if (isProblem(users) || isProblem(restaurants)) {
+if (isProblem(users) || isProblem(restaurants) || isProblem(cities) || isProblem(cityList)) {
   return Astro.rewrite(refusalPage.forbidden);
 }
 
@@ -29,13 +31,19 @@ const restaurantGroups = [
   { label: "Approved", count: restaurants.approved, href: "/admin/restaurants?status=approved" },
   { label: "Rejected", count: restaurants.rejected, href: "/admin/restaurants?status=rejected" },
 ];
+
+const cityGroups = [
+  { label: "Suggested", count: cities.suggested, href: adminCitiesHref },
+  { label: "Added", count: cities.added, href: addedCitiesHref },
+  { label: "On the city list", count: cityList.current?.cityCount ?? 0, href: `${adminCitiesHref}#city-list-heading` },
+];
 ---
 
 <BaseLayout
   session={session}
   title="Admin console"
-  description="Manage the users and restaurants of Kebab Boxd"
-  prefetchUrls={["/admin/users", "/admin/restaurants"]}
+  description="Manage the users, restaurants and cities of Kebab Boxd"
+  prefetchUrls={["/admin/users", "/admin/restaurants", adminCitiesHref]}
 >
   <TabNav aria-label="Admin console" tabs={adminTabs(Astro.url.pathname)} />
 
@@ -44,6 +52,7 @@ const restaurantGroups = [
   {[
     { title: "Users", groups: userGroups },
     { title: "Restaurants", groups: restaurantGroups },
+    { title: "Cities", groups: cityGroups },
   ].map((section) => (
     <section class="mt-8">
       <h2>{section.title}</h2>

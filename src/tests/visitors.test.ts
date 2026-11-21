@@ -8,7 +8,8 @@ import ReviewPage from "@src/pages/reviews/[id]/index.astro";
 import NewReviewPage from "@src/pages/reviews/new.astro";
 import EditReviewPage from "@src/pages/reviews/[id]/edit.astro";
 import SettingsPage from "@src/pages/[username]/settings/index.astro";
-import SuggestPage from "@src/pages/restaurants/suggest.astro";
+import SuggestRestaurantPage from "@src/pages/suggestions/restaurants.astro";
+import SuggestCityPage from "@src/pages/suggestions/cities.astro";
 import AdminPage from "@src/pages/admin/index.astro";
 import AdminCitySearchPage from "@src/pages/admin/cities/searches/[id].astro";
 import type { Database } from "@src/db";
@@ -54,7 +55,8 @@ describe("A Visitor", () => {
 				visit(db, EditReviewPage, `/reviews/${review}/edit`, { id: review }),
 				visit(db, NotificationsPage, "/notifications"),
 				visit(db, SettingsPage, "/ada/settings", { username: "ada" }),
-				visit(db, SuggestPage, "/restaurants/suggest"),
+				visit(db, SuggestRestaurantPage, "/suggestions/restaurants"),
+				visit(db, SuggestCityPage, "/suggestions/cities"),
 				visit(db, AdminPage, "/admin"),
 				visit(db, AdminCitySearchPage, "/admin/cities/searches/none", { id: "none" }),
 			].map(async (page) => (await page).response.headers.get("Location")),
@@ -65,7 +67,8 @@ describe("A Visitor", () => {
 			`/login?reason=edit-review&next=${encodeURIComponent(`/reviews/${review}/edit`)}`,
 			`/login?reason=notifications&next=${encodeURIComponent("/notifications")}`,
 			`/login?reason=settings&next=${encodeURIComponent("/ada/settings")}`,
-			`/login?reason=suggest&next=${encodeURIComponent("/restaurants/suggest")}`,
+			`/login?reason=suggest-restaurant&next=${encodeURIComponent("/suggestions/restaurants")}`,
+			`/login?reason=suggest-city&next=${encodeURIComponent("/suggestions/cities")}`,
 			`/login?reason=admin&next=${encodeURIComponent("/admin")}`,
 			`/login?reason=admin&next=${encodeURIComponent("/admin/cities/searches/none")}`,
 		]);

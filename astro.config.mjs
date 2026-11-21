@@ -6,6 +6,10 @@ import { cacheCloudflare } from "@astrojs/cloudflare/cache";
 export default defineConfig({
   site: "https://kebab-boxd.com",
   output: "server",
+  redirects: {
+    "/suggestions": "/suggestions/restaurants",
+    "/restaurants/suggest": "/suggestions/restaurants",
+  },
   devToolbar: {
     enabled: false
   },

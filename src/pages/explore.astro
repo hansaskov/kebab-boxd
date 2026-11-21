@@ -9,40 +9,45 @@ import { successToast } from "@src/actions/toast";
 import LoginDialog from "@src/auth/LoginDialog.astro";
 import { loginDialogId } from "@src/auth/login-reasons";
 import { regionAndCountry } from "@src/cities/country";
-import { noCityText } from "@src/cities/geonames";
 import MapView from "@src/map/MapView.astro";
-import { openedView } from "@src/map/clusters";
+import NothingFound from "@src/map/NothingFound.astro";
+import { openedView, type Cluster } from "@src/map/clusters";
 import { distanceInMeters, formatOffset } from "@src/map/coordinates";
 import { defaultMapZoom, exploreListRows, exploreMapCells, exploreMoves, exploreView, exploreViewport, exploreZoomStep, homeOf, parseMapView } from "@src/map/explore";
 import { zoomedIn, zoomedOut, type MapView as View } from "@src/map/viewport";
 import RestaurantList from "@src/restaurants/RestaurantList.astro";
+import RestaurantMatches from "@src/restaurants/RestaurantMatches.astro";
+import { withCityAndReviews } from "@src/restaurants/restaurants";
+import type { ClusterRestaurant } from "@src/restaurants/restaurants.db";
 import { parsePageRequest } from "@src/pagination";
-import { plural } from "@src/plural";
-import { exploreCityHref, exploreHref, restaurantHref, searchHref } from "@src/hrefs";
+import { exploreCityHref, exploreHref, restaurantHref, searchHref, suggestHref } from "@src/hrefs";
 import { parseId, parseSearch, searchMaxLength } from "@src/params";
 
 const params = Astro.url.searchParams;
-const query = parseSearch(params);
-const chosenCityId = parseId(params.get("city") ?? undefined);
 const isLucky = params.has("lucky");
+const search = params.has("q") || isLucky ? parseSearch(params) : undefined;
+const query = search ?? "";
+const chosenCityId = parseId(params.get("city") ?? undefined);
 const requested = parseMapView(params, defaultMapZoom);
 const page = parsePageRequest(Astro.url, exploreListRows);
 
 const { db } = Astro.locals;
-const { lucky, nearby } = await db.load({
-	lucky: isLucky ? db.restaurants.feelLucky(query, chosenCityId, Math.random()) : undefined,
-	nearby: db.restaurants.explore({ search: query, cityId: chosenCityId, requested, page }, db.viewer),
+const { outcome } = await db.load({
+	outcome: db.choose(isLucky ? "lucky" : "explore", {
+		lucky: db.restaurants.feelLucky(query, chosenCityId, Math.random()),
+		explore: db.restaurants.explore({ search, cityId: chosenCityId, requested, page }, db.viewer),
+	}),
 });
 const session = await Astro.locals.session();
+if (outcome.key === "lucky" && outcome.result.restaurant) return Astro.redirect(restaurantHref(outcome.result.restaurant.id));
+if (outcome.key === "lucky" && outcome.result.city) return Astro.redirect(exploreCityHref(query, outcome.result.city.id));
+const found = outcome.key === "explore" && outcome.result.found ? outcome.result : undefined;
 const home = session ? homeOf(session.user) : undefined;
 const isVisitor = !session;
-if (lucky?.restaurant) return Astro.redirect(restaurantHref(lucky.restaurant.id));
-if (lucky?.city) return Astro.redirect(exploreCityHref(query, lucky.city.id));
 
 const mapHref = (to: View) => exploreHref(exploreView(to, isVisitor));
-const { cities, city, view, clusters, mostReviewed } = nearby;
 
-function exploreMap(shown: View) {
+function exploreMap(shown: View, clusters: Cluster<ClusterRestaurant>[]) {
 	const map = exploreViewport(shown);
 
 	const zoomTo = (zoom: number | undefined) => zoom === undefined ? undefined : mapHref({ center: map.center, zoom });
@@ -70,29 +75,20 @@ function exploreMap(shown: View) {
 	};
 }
 
-const explored = view && exploreMap(view);
-
-const mostReviewedRows = (mostReviewed?.items ?? []).map((restaurant) => ({
-	...restaurant,
-	details: [restaurant.location.city, plural(restaurant.reviewCount, "review")],
-}));
-
-const problem =
-	query && !city
-		? noCityText(query)
-		: isLucky
-			? "There are no restaurants yet."
-			: undefined;
+const explored = found?.view && exploreMap(found.view, found.clusters);
+const prefetchUrls = found ? [searchHref("restaurants")] : [suggestHref("cities", query), suggestHref("restaurants")];
 
 const toast = successToast(Astro.locals, actions.updateLocation, { title: "Location saved", text: "The map starts here now." });
 ---
 
-<BaseLayout session={session} title="Explore" description="Kebab restaurants on a map" prefetchUrls={[searchHref("restaurants")]} toast={toast}>
-	{explored ? (
+<BaseLayout session={session} title="Explore" description="Kebab restaurants on a map" prefetchUrls={prefetchUrls} toast={toast}>
+	{!found ? (
+		<NothingFound id="explore-search" search={query} />
+	) : explored ? (
 		<>
 			<h1 class="sm:sr-only">Explore</h1>
 			<div class="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 sm:mt-0">
-				<SearchForm class="w-full" id="explore-city" label="Find a city" value={query} placeholder="Search for a city near you" />
+				<SearchForm class="w-full" id="explore-search" label="Find a city or restaurant" value={query} placeholder="Search for a city or restaurant" />
 				{!explored.isAtHome && (
 					<div class="t-body-sm ms-auto flex flex-wrap items-center gap-x-4 gap-y-1 max-sm:order-last">
 						{home && <a class="link" href={exploreHref({ center: home, zoom: explored.map.zoom })}>Back to your location</a>}
@@ -110,26 +106,31 @@ const toast = successToast(Astro.locals, actions.updateLocation, { title: "Locat
 						)}
 					</div>
 				)}
-				{problem && <p class="t-body-sm w-full text-fg-muted">{problem}</p>}
-				{cities.length > 1 && (
+				{found.cities.length > 1 && (
 					<TabNav
 						class="w-full"
 						aria-label="Cities"
-						tabs={cities.map((match) => ({
+						tabs={found.cities.map((match) => ({
 							label: `${match.name}, ${regionAndCountry(match)}`,
 							href: exploreCityHref(query, match.id),
-							current: match.id === city?.id,
+							current: match.id === found.city?.id,
 						}))}
 					/>
 				)}
 			</div>
 
+			{found.named && <RestaurantMatches class="mt-6" id="named-restaurants" page={found.named} search={query} />}
+
 			<MapView class="mt-4" viewport={explored.map} markers={explored.markers} here={home} navigation={explored.navigation} />
 
-			{mostReviewed && (
-				<PagedSection class="mt-8" aria-label="Most reviewed on the map" page={mostReviewed} fixedRows={exploreListRows} empty="There are no restaurants on this part of the map.">
+			{found.mostReviewed && (
+				<PagedSection class="mt-8" aria-label="Most reviewed on the map" page={found.mostReviewed} fixedRows={exploreListRows}>
 					<h2 slot="heading" class="mb-3">Most reviewed on the map</h2>
-					<RestaurantList restaurants={mostReviewedRows} />
+					<Fragment slot="empty">
+						There are no restaurants on this part of the map.
+						{found.city && <> <a class="link" href={suggestHref("cities", found.city.name)}>Suggest {found.city.name}</a>.</>}
+					</Fragment>
+					<RestaurantList restaurants={withCityAndReviews(found.mostReviewed.items)} />
 				</PagedSection>
 			)}
 		</>
@@ -140,7 +141,7 @@ const toast = successToast(Astro.locals, actions.updateLocation, { title: "Locat
 				Kebab <span class="text-brand-text">Boxd</span>
 			</p>
 			<form class="mt-8 w-full" method="get" action={Astro.url.pathname} role="search">
-				<label class="sr-only" for="explore-start">Search for a city near you</label>
+				<label class="sr-only" for="explore-start">Search for a city or restaurant</label>
 				<div class="relative">
 					<Search class="pointer-events-none absolute start-5 top-1/2 -translate-y-1/2 text-fg-muted" size={20} aria-hidden="true" />
 					<input
@@ -150,18 +151,17 @@ const toast = successToast(Astro.locals, actions.updateLocation, { title: "Locat
 						name="q"
 						value={query}
 						maxlength={searchMaxLength}
-						placeholder="Search for a city near you"
+						placeholder="Search for a city or restaurant"
 						autocomplete="off"
 						autofocus
-						aria-describedby={problem ? "explore-start-problem" : undefined}
 					/>
 				</div>
-				{problem && <p id="explore-start-problem" class="t-body-sm mt-3 text-fg-muted">{problem}</p>}
 				<div class="mt-7 flex flex-wrap justify-center gap-3">
 					<button class="btn btn-secondary btn-md" type="submit">Search</button>
 					<button class="btn btn-secondary btn-md" type="submit" name="lucky" value="">I’m feeling lucky</button>
 				</div>
 			</form>
+			{found.named && <RestaurantMatches class="mt-10 w-full text-start" id="named-restaurants" page={found.named} search={query} />}
 		</section>
 	)}
 </BaseLayout>

@@ -58,6 +58,18 @@ export function adminUserHref(username: string) {
 	return `/admin/users/${encodeURIComponent(username)}`;
 }
 
+export const addedCitiesHref = "/cities";
+
+export const suggestionKinds = ["restaurants", "cities"] as const;
+export type SuggestionKind = (typeof suggestionKinds)[number];
+
+export const suggestionsHref = "/suggestions";
+
+export function suggestHref(kind: SuggestionKind, search = "") {
+	const href = `${suggestionsHref}/${kind}`;
+	return search ? `${href}?${new URLSearchParams({ q: search })}` : href;
+}
+
 export const adminCitiesHref = "/admin/cities";
 
 export function adminCitySearchHref(id: number) {
@@ -130,6 +142,9 @@ export const refusalPage = { "not-found": "/404", forbidden: "/403" } as const s
 export const searchTypes = ["all", "cities", "restaurants", "people"] as const;
 export type SearchType = (typeof searchTypes)[number];
 
-export function searchHref(type: Exclude<SearchType, "all"> | undefined = undefined) {
-	return type ? `/search?type=${type}` : "/search";
+export function searchHref(type: Exclude<SearchType, "all"> | undefined = undefined, search = "") {
+	const query = new URLSearchParams();
+	if (type) query.set("type", type);
+	if (search) query.set("q", search);
+	return query.size > 0 ? `/search?${query}` : "/search";
 }

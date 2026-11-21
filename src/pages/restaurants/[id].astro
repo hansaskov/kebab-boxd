@@ -116,7 +116,7 @@ const isVisitor = !viewer;
   )}
 
   {canModerate && restaurant.status !== "approved" && (
-    <SuggestionDecision class="mt-4" restaurantId={restaurant.id} status={restaurant.status} />
+    <SuggestionDecision class="mt-4" restaurant={restaurant} />
   )}
   {restaurant.status !== "approved" && restaurant.suggester && (
     <p class="t-body-sm mt-4 text-fg-muted">

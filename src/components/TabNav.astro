@@ -5,7 +5,7 @@ export interface Tab {
   label: string;
   href: string;
   current: boolean;
-  count?: number;
+  count?: number | undefined;
 }
 
 interface Props extends HTMLAttributes<"nav"> {

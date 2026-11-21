@@ -1,19 +1,18 @@
 import { and, asc, between, desc, eq, inArray, sql } from "drizzle-orm";
 import type { RestaurantPermission } from "@src/auth/permissions";
-import { authorizedRead, authorizedSubjectRead, authorizedWriteAll, findTargetRestaurants } from "@src/db/authorize";
+import { authorizedRead, authorizedSubjectRead, authorizedWrite, findTargetRestaurant } from "@src/db/authorize";
 import { authorsOfReviewsAt, refreshAuthorStats } from "@src/db/cached-stats";
 import type { Client } from "@src/db/client";
-import { chunks, durableSqliteLimits } from "@src/db/limits";
 import { isInCollectionOf } from "@src/restaurants/collections.db";
 import { notify, withdrawDecision } from "@src/notifications/notifications.db";
-import { cursorList, type Filter, type Seek } from "@src/db/pagination";
+import { cursorList, emptyPage, type Filter, type Seek } from "@src/db/pagination";
 import * as s from "@src/db/schema";
 import type { RestaurantStatus } from "@src/db/schema";
 import type { RestaurantSort } from "@src/restaurants/restaurants";
 import { chooseCity } from "@src/cities/cities.db";
 import { clusterCellSize, clustersOn, type Cluster, type ListClusters } from "@src/map/clusters";
 import { cellsCovering, storedCellsFinerBy, storedZoomShowing } from "@src/map/cells";
-import { cityBounds, cityView, defaultMapZoom, exploreMapSize, exploreView, exploreViewport, exploreCityLimit, homeOf } from "@src/map/explore";
+import { cityBounds, cityView, defaultMapZoom, exploreMapSize, exploreView, exploreViewport, exploreCityLimit, exploreRestaurantLimit, homeOf } from "@src/map/explore";
 import type { Bounds } from "@src/map/coordinates";
 import { fitBounds, maxZoom, type ClusterGrid, type MapView } from "@src/map/viewport";
 import type { PageRequest } from "@src/pagination";
@@ -36,19 +35,26 @@ const restaurantText: TextIndex<typeof s.restaurants> = {
 	startsWith: (restaurant, prefix) => startsWithIgnoringCase(restaurant.name, prefix),
 };
 
-function approvedMatching(client: Client, search: string): Filter<"restaurants"> {
+const restaurantNameText: TextIndex<typeof s.restaurants> = { ...restaurantText, searchedColumns: ["name"] };
+
+function approvedMatching(client: Client, search: string, index = restaurantText): Filter<"restaurants"> | undefined {
 	if (!search) return { status: "approved" };
-	const { matches, fewIds } = matchText(client, restaurantText, search);
+	const { matches, fewIds } = matchText(client, index, search);
+	if (fewIds?.length === 0) return undefined;
 	if (fewIds) return { RAW: (restaurant) => sql`${unindexed(restaurant.status)} = 'approved' and ${matches(restaurant)}` };
 	return { status: "approved", RAW: (restaurant) => matches(restaurant) };
 }
 
 export interface ExploreRequest {
-	search: string;
+	search: string | undefined;
 	cityId: number | undefined;
 	requested: MapView | undefined;
 	page: PageRequest;
 }
+
+const nothingFound = { found: false } as const;
+
+const noCityChosen = { cities: [], city: undefined };
 
 export interface ClusterRestaurant {
 	id: number;
@@ -317,23 +323,29 @@ export function createRestaurants(client: Client) {
 		return client.query.restaurants.findFirst({ columns, where: { status: "approved", id: { gte: from } }, orderBy: { id: "asc" } });
 	};
 
+	const listMatching = async (found: Filter<"restaurants"> | undefined, sort: RestaurantSort, page: PageRequest) => {
+		if (!found) return emptyPage(page);
+		const read = (seek: Seek<"restaurants">) =>
+			client.query.restaurants.findMany({
+				...summary,
+				...seek(found),
+			});
+		switch (sort) {
+			case "top-rated":
+				return topRatedPages(page, read);
+			case "popular":
+				return popularPages(page, read);
+			case "newest":
+				return newestPages(page, read);
+		}
+	};
+
+	const listNamed = (search: string, sort: RestaurantSort, page: PageRequest) => listMatching(approvedMatching(client, search, restaurantNameText), sort, page);
+
 	return {
-		async list(search: string, sort: RestaurantSort, page: PageRequest) {
-			const found = approvedMatching(client, search);
-			const read = (seek: Seek<"restaurants">) =>
-				client.query.restaurants.findMany({
-					...summary,
-					...seek(found),
-				});
-			switch (sort) {
-				case "top-rated":
-					return topRatedPages(page, read);
-				case "popular":
-					return popularPages(page, read);
-				case "newest":
-					return newestPages(page, read);
-			}
-		},
+		list: (search: string, sort: RestaurantSort, page: PageRequest) => listMatching(approvedMatching(client, search), sort, page),
+
+		listNamed,
 
 		findById,
 
@@ -346,20 +358,27 @@ export function createRestaurants(client: Client) {
 		pickApproved,
 
 		async explore({ search, cityId, requested, page }: ExploreRequest, viewerId: number | null) {
-			const { cities, city } = chooseCity(client, search, exploreCityLimit, cityId);
+			if (search === "") return nothingFound;
+			const { cities, city } = search === undefined ? noCityChosen : chooseCity(client, search, exploreCityLimit, cityId);
+			const named = search === undefined ? undefined : await listNamed(search, "popular", { limit: exploreRestaurantLimit, cursor: undefined });
+			const hasNamed = named !== undefined && named.items.length > 0;
+			if (search !== undefined && !city && !hasNamed) return nothingFound;
+			const found = { found: true, cities, city, named: hasNamed ? named : undefined } as const;
 			const shown = city ? cityView(city) : (requested ?? homeViewOf(viewerId));
-			if (!shown) return { cities, city, view: undefined, clusters: [], mostReviewed: undefined };
+			if (!shown) return { ...found, view: undefined, clusters: [], mostReviewed: undefined };
 			const view = exploreView(shown, viewerId === null);
 			const map = exploreViewport(view);
 			const clusters = await clustersOn(map, listClusters);
 			const countInView = clusters.reduce((sum, cluster) => sum + cluster.count, 0);
-			return { cities, city, view, clusters, mostReviewed: await listMostReviewedIn(map.bounds, countInView, page) };
+			return { ...found, view, clusters, mostReviewed: await listMostReviewedIn(map.bounds, countInView, page) };
 		},
 
 		async feelLucky(search: string, cityId: number | undefined, fraction: number) {
 			if (!search) return { city: undefined, restaurant: await pickApproved(fraction) };
 			const { city } = chooseCity(client, search, exploreCityLimit, cityId);
-			return { city, restaurant: city && (await findBestRatedIn(cityBounds(city))) };
+			if (city) return { city, restaurant: await findBestRatedIn(cityBounds(city)) };
+			const named = await listNamed(search, "top-rated", { limit: 1, cursor: undefined });
+			return { city, restaurant: named.items[0] };
 		},
 
 		async listByStatus(status: RestaurantStatus, viewerId: number | null, page: PageRequest, citySearchId: number | undefined = undefined) {
@@ -393,22 +412,19 @@ export function createRestaurants(client: Client) {
 			});
 		},
 
-		async decide(actorId: number, ids: number[], status: "approved" | "rejected") {
-			const unique = [...new Set(ids)];
-			return authorizedWriteAll(client, actorId, "restaurant:moderate", (tx) => findTargetRestaurants(tx, unique), (tx, restaurants) => {
-				const changed = restaurants.filter((restaurant) => restaurant.status !== status);
-				for (const restaurant of changed) {
-					tx.update(s.restaurants).set({ status }).where(eq(s.restaurants.id, restaurant.id)).run();
-					withdrawDecision(tx, restaurant.id);
-					if (restaurant.suggestedBy !== null && restaurant.suggestedBy !== actorId) {
-						notify(tx, { kind: `suggestion-${status}`, recipientId: restaurant.suggestedBy, restaurantId: restaurant.id });
-					}
+		async decide(actorId: number, id: number, status: "approved" | "rejected") {
+			return authorizedWrite(client, actorId, "restaurant:moderate", (tx) => findTargetRestaurant(tx, id), (tx, restaurant) => {
+				if (restaurant.status === status) return { id };
+				tx.update(s.restaurants).set({ status }).where(eq(s.restaurants.id, id)).run();
+				withdrawDecision(tx, id);
+				if (restaurant.suggestedBy !== null && restaurant.suggestedBy !== actorId) {
+					notify(tx, { kind: `suggestion-${status}`, recipientId: restaurant.suggestedBy, restaurantId: id });
 				}
-				for (const chunk of chunks(changed.map((restaurant) => restaurant.id), durableSqliteLimits.variableNumber / 2)) {
-					refreshAuthorStats(tx, authorsOfReviewsAt(tx, chunk));
-				}
-				return { decided: restaurants.length };
+				refreshAuthorStats(tx, authorsOfReviewsAt(tx, [id]));
+				return { id };
 			});
 		},
 	};
 }
+
+export type RestaurantSummaryPage = Awaited<ReturnType<ReturnType<typeof createRestaurants>["list"]>>;

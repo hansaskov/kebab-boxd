@@ -12,6 +12,9 @@ import m0010 from './20261121070254_counts/migration.sql';
 import m0011 from './20261121070458_expiry_and_retry_indexes/migration.sql';
 import m0012 from './20261121070653_text_search/migration.sql';
 import m0013 from './20261121071208_map_cells/migration.sql';
+import m0014 from './20261121103953_city_suggestions/migration.sql';
+import m0015 from './20261121162104_added_cities/migration.sql';
+import m0016 from './20261121164322_apostrophe_free_search/migration.sql';
 
   export default {
     migrations: {
@@ -28,7 +31,10 @@ import m0013 from './20261121071208_map_cells/migration.sql';
 "20261121070254_counts": m0010,
 "20261121070458_expiry_and_retry_indexes": m0011,
 "20261121070653_text_search": m0012,
-"20261121071208_map_cells": m0013
+"20261121071208_map_cells": m0013,
+"20261121103953_city_suggestions": m0014,
+"20261121162104_added_cities": m0015,
+"20261121164322_apostrophe_free_search": m0016
 }
   }
   

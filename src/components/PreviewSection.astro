@@ -1,0 +1,20 @@
+---
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends HTMLAttributes<"section"> {
+  id: string;
+  heading: string;
+  more?: { href: string; label: string } | undefined;
+}
+
+const { id, heading, more, ...props } = Astro.props;
+const headingId = `${id}-heading`;
+---
+
+<section id={id} aria-labelledby={headingId} {...props}>
+  <div class="flex flex-wrap items-baseline justify-between gap-2">
+    <h2 id={headingId}>{heading}</h2>
+    {more && <a class="t-body-sm link" href={more.href}>{more.label}</a>}
+  </div>
+  <slot />
+</section>

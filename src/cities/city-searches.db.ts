@@ -48,17 +48,47 @@ function end(tx: Transaction, search: EndingSearch, status: "finished" | "failed
 	if (search.startedBy !== null) notify(tx, { kind: "city-search-finished", recipientId: search.startedBy, citySearchId: search.id });
 }
 
+function addCityOf(tx: Transaction, citySearchId: number) {
+	const search = tx.query.citySearches
+		.findFirst({ columns: { cityId: true, name: true, region: true, countryCode: true, latitude: true, longitude: true, population: true }, where: { id: citySearchId } })
+		.sync();
+	if (!search) return;
+	const { cityId, ...city } = search;
+	tx.insert(s.addedCities)
+		.values({ ...city, cityId, citySearchId })
+		.onConflictDoUpdate({ target: s.addedCities.cityId, set: { ...city, citySearchId } })
+		.run();
+}
+
 function finish(tx: Transaction, search: EndingSearch & { restaurantCount: number }) {
 	log(tx, search.id, `Done. Added ${plural(search.restaurantCount, "restaurant")}.`);
 	end(tx, search, "finished");
+	addCityOf(tx, search.id);
 }
 
 function findEnding(tx: Transaction, id: number) {
 	return tx.query.citySearches.findFirst({ columns: { id: true, startedBy: true, restaurantCount: true, candidateCount: true }, where: { id } }).sync();
 }
 
-function findRunning(tx: Transaction, cityId: number) {
+export function findRunningSearch(tx: Transaction, cityId: number) {
 	return tx.query.citySearches.findFirst({ columns: { id: true }, where: { cityId, status: { in: [...runningStatuses] } } }).sync();
+}
+
+export function hasFinishedSearch(tx: Transaction, cityId: number) {
+	return tx.query.citySearches.findFirst({ columns: { id: true }, where: { cityId, status: "finished" } }).sync() !== undefined;
+}
+
+export function beginSearch(tx: Transaction, actorId: number, { id: cityId, ...city }: City): { id: number } {
+	const search = tx
+		.insert(s.citySearches)
+		.values({ ...city, cityId, startedBy: actorId })
+		.returning({ id: s.citySearches.id })
+		.get();
+	tx.update(s.citySuggestions)
+		.set({ status: "accepted", citySearchId: search.id })
+		.where(and(eq(s.citySuggestions.cityId, cityId), eq(s.citySuggestions.status, "waiting")))
+		.run();
+	return search;
 }
 
 const listColumns = {
@@ -93,13 +123,8 @@ export function createCitySearches(client: Client, wake: () => void) {
 			const result = authorizedSubjectWrite(client, actorId, "city-search:start", (tx): { id: number } | Problem => {
 				const city = findCity(tx, cityId, cityName);
 				if (!city) return problem("city-not-found");
-				if (findRunning(tx, cityId)) return problem("city-search-running");
-				const { id, ...copy } = city;
-				return tx
-					.insert(s.citySearches)
-					.values({ ...copy, cityId: id, startedBy: actorId })
-					.returning({ id: s.citySearches.id })
-					.get();
+				if (findRunningSearch(tx, cityId)) return problem("city-search-running");
+				return beginSearch(tx, actorId, city);
 			});
 			if (!isProblem(result)) wake();
 			return result;
@@ -110,7 +135,7 @@ export function createCitySearches(client: Client, wake: () => void) {
 				const search = tx.query.citySearches.findFirst({ columns: { cityId: true, status: true }, where: { id } }).sync();
 				if (!search) return problem("city-search-not-found");
 				if (search.status === "finished") return problem("city-search-finished");
-				if (search.status === "failed" && findRunning(tx, search.cityId)) return problem("city-search-running");
+				if (search.status === "failed" && findRunningSearch(tx, search.cityId)) return problem("city-search-running");
 
 				const now = new Date();
 				tx.update(s.citySearches)

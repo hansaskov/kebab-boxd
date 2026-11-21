@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import type { Database } from "@src/db";
 import type { Client } from "@src/db/client";
-import { fewMatchesLimit } from "@src/db/text-search";
+import { apostrophes, fewMatchesLimit } from "@src/db/text-search";
 import * as s from "@src/db/schema";
 import type { PageRequest } from "@src/pagination";
 import { allowed, createTestDatabase, insertRestaurant, insertUser } from "@src/tests/database";
@@ -49,6 +49,32 @@ describe("a search of the Restaurants", () => {
 		expect(await restaurantNames(db, 'ke"b')).toEqual([]);
 	});
 
+	it("finds a name however its apostrophes are written", async () => {
+		const { client, db } = createTestDatabase();
+		const names = apostrophes.map((apostrophe) => `Jay${apostrophe}s Döner`);
+		for (const name of names) insertRestaurant(client, name, { status: "approved" });
+		insertRestaurant(client, "Jaya Grill", { status: "approved" });
+		const found = async (search: string) => (await restaurantNames(db, search)).toSorted();
+
+		expect(await found("Jays Doner")).toEqual(names.toSorted());
+		for (const apostrophe of apostrophes) expect(await found(`jay${apostrophe}s döner`)).toEqual(names.toSorted());
+	});
+
+	it("finds the words of a search in any order, each with the short words beside it", async () => {
+		const { client, db } = createTestDatabase();
+		insertRestaurant(client, "Kebab & Co", { status: "approved" });
+		insertRestaurant(client, "Al Pacha Kebab", { status: "approved", city: "Aarhus" });
+		insertRestaurant(client, "Pacha Grill", { status: "approved" });
+		insertRestaurant(client, "Grill 50", { status: "approved" });
+		insertRestaurant(client, "Grill 51", { status: "approved" });
+
+		expect(await restaurantNames(db, "kebab al pacha")).toEqual(["Al Pacha Kebab"]);
+		expect(await restaurantNames(db, "kebab   aarhus")).toEqual(["Al Pacha Kebab"]);
+		expect(await restaurantNames(db, "kebab & co")).toEqual(["Kebab & Co"]);
+		expect(await restaurantNames(db, "grill 50")).toEqual(["Grill 50"]);
+		expect(await restaurantNames(db, "grill pacha")).toEqual(["Pacha Grill"]);
+	});
+
 	it("finds the names that start with a text of one or two letters", async () => {
 		const { client, db } = createTestDatabase();
 		insertRestaurant(client, "Best Kebab", { status: "approved" });
@@ -88,6 +114,15 @@ describe("a search of the people", () => {
 		expect(await personNames(db, "ki")).toEqual([]);
 	});
 
+	it("finds a name however its apostrophes are written", async () => {
+		const { client, db } = createTestDatabase();
+		insertUser(client, "sean");
+		client.update(s.users).set({ fullname: "Seán O’Brien" }).run();
+
+		expect(await personNames(db, "o'brien")).toEqual(["sean"]);
+		expect(await personNames(db, "sean obrien")).toEqual(["sean"]);
+	});
+
 	it("tells an Admin how many users match, until more than a few do", async () => {
 		const { client, db } = createTestDatabase();
 		const admin = insertUser(client, "root_admin", "admin");
@@ -108,15 +143,18 @@ describe("a search of the people", () => {
 describe("the search indexes", () => {
 	it("are filled by their migration for the Restaurants and people already there", async () => {
 		const { client, db } = createTestDatabase();
-		insertRestaurant(client, "Döner Corner", { status: "approved", city: "Zürich" });
+		insertRestaurant(client, "Jay´s Döner", { status: "approved", city: "Zürich" });
 		insertUser(client, "kebab_king");
+		client.update(s.users).set({ fullname: "Seán O’Brien" }).run();
 		client.run(sql`delete from restaurant_search`);
 		client.run(sql`delete from user_search`);
 
-		fillAgain(client, "text_search");
+		fillAgain(client, "apostrophe_free_search");
 
-		expect(await restaurantNames(db, "zurich")).toEqual(["Döner Corner"]);
+		expect(await restaurantNames(db, "zurich")).toEqual(["Jay´s Döner"]);
+		expect(await restaurantNames(db, "jays")).toEqual(["Jay´s Döner"]);
 		expect(await personNames(db, "king")).toEqual(["kebab_king"]);
+		expect(await personNames(db, "obrien")).toEqual(["kebab_king"]);
 	});
 });
 

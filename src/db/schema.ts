@@ -278,6 +278,53 @@ export const citySearchCandidates = p.snakeCase.table("city_search_candidates", 
   p.index("city_search_candidates_city_search_id_attempts_idx").on(t.citySearchId, t.attempts),
 ])
 
+export const citySuggestions = p.snakeCase.table("city_suggestions", {
+  id: p.int({ mode: "number" }).primaryKey({ autoIncrement: true }),
+  suggestedBy: p.int({ mode: "number" }).notNull().references(() => users.id, {onDelete: "cascade"}),
+  cityId: p.int({ mode: "number" }).notNull(),
+  name: p.text().notNull(),
+  region: p.text(),
+  countryCode: p.text().notNull(),
+  latitude: p.real().notNull(),
+  longitude: p.real().notNull(),
+  population: p.int().notNull(),
+  status: p.text({ enum: ["waiting", "accepted"] }).notNull().default("waiting"),
+  citySearchId: p.int({ mode: "number" }).references(() => citySearches.id, {onDelete: "set null"}),
+  updatedAt: p.int({ mode: "timestamp" }).notNull().$onUpdate(now),
+  createdAt: p.int({ mode: "timestamp" }).notNull().$default(now)
+}, (t) => [
+  p.uniqueIndex("city_suggestions_waiting_city_id_unique").on(t.cityId).where(sql`${t.status} = 'waiting'`),
+  p.index("city_suggestions_status_id_idx").on(t.status, t.id),
+  p.index("city_suggestions_suggested_by_id_idx").on(t.suggestedBy, t.id),
+  p.index("city_suggestions_city_search_id_idx").on(t.citySearchId),
+])
+
+export type CitySuggestionStatus = (typeof citySuggestions.$inferSelect)["status"]
+
+export const addedCities = p.snakeCase.table("added_cities", {
+  cityId: p.int({ mode: "number" }).primaryKey(),
+  name: p.text().notNull(),
+  region: p.text(),
+  countryCode: p.text().notNull(),
+  latitude: p.real().notNull(),
+  longitude: p.real().notNull(),
+  population: p.int().notNull(),
+  citySearchId: p.int({ mode: "number" }).notNull().references(() => citySearches.id, {onDelete: "cascade"}),
+  updatedAt: p.int({ mode: "timestamp" }).notNull().$onUpdate(now),
+  createdAt: p.int({ mode: "timestamp" }).notNull().$default(now)
+}, (t) => [
+  p.index("added_cities_population_city_id_idx").on(t.population, t.cityId),
+  p.index("added_cities_city_search_id_idx").on(t.citySearchId),
+])
+
+export const cityCountKinds = ["suggested", "added"] as const
+export type CityCountKind = (typeof cityCountKinds)[number]
+
+export const cityCounts = p.snakeCase.table("city_counts", {
+  kind: p.text({ enum: cityCountKinds }).primaryKey(),
+  count: p.int().notNull().default(0),
+})
+
 export const pictures = p.snakeCase.table("pictures", {
   id: p.int({ mode: "number" }).primaryKey({ autoIncrement: true }),
   url: p.text().notNull().unique(),

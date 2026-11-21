@@ -1,12 +1,9 @@
 ---
-import { Check, X } from "@lucide/astro";
-import { actions } from "astro:actions";
 import BaseLayout from "@src/layouts/BaseLayout.astro";
 import PagedSection from "@src/components/PagedSection.astro";
 import RelativeTime from "@src/components/RelativeTime.astro";
 import SuggestionDecision from "@src/restaurants/SuggestionDecision.astro";
 import TabNav from "@src/components/TabNav.astro";
-import { submittedForm } from "@src/actions/outcome";
 import { isProblem } from "@src/db/problem";
 import { adminTabs } from "@src/admin/tabs";
 import type { RestaurantStatus } from "@src/db/schema";
@@ -48,9 +45,6 @@ const emptyMessages: Record<RestaurantStatus, string> = {
   approved: "No restaurants are approved.",
   rejected: "No restaurants are rejected.",
 };
-
-const selectionForm = "decide-selected";
-const selectionError = submittedForm(Astro.locals, actions.admin.decideRestaurants)?.errors("restaurantId")?.[0];
 ---
 
 <BaseLayout
@@ -58,7 +52,6 @@ const selectionError = submittedForm(Astro.locals, actions.admin.decideRestauran
   title="Restaurants"
   description="Approve or reject the restaurants that users suggest and city searches find"
   prefetchUrls={["/admin", adminCitiesHref]}
-  toast={selectionError ? { variant: "error", title: "Decision failed", text: selectionError } : undefined}
 >
   <TabNav aria-label="Admin console" tabs={adminTabs(Astro.url.pathname)} />
 
@@ -74,31 +67,12 @@ const selectionError = submittedForm(Astro.locals, actions.admin.decideRestauran
 
   <TabNav class="mt-4" aria-label="Filter restaurants" tabs={statusTabs} />
 
-  {page.items.length > 0 && (
-    <form id={selectionForm} class="mt-4 flex gap-2" method="post" action={actions.admin.decideRestaurants}>
-      {status !== "approved" && (
-        <button class="btn btn-primary btn-sm" type="submit" name="status" value="approved"><Check size={16} aria-hidden="true" />Approve selected</button>
-      )}
-      {status !== "rejected" && (
-        <button class="btn btn-danger btn-sm" type="submit" name="status" value="rejected"><X size={16} aria-hidden="true" />Reject selected</button>
-      )}
-    </form>
-  )}
-
   <PagedSection class="mt-4" aria-label="Restaurants" page={page} empty={emptyMessages[status]}>
     <ul class="list">
       {page.items.map((restaurant) => {
         const address = [restaurant.location.addressLine1, restaurant.location.city, restaurant.location.country].filter(Boolean).join(", ");
         return (
-          <li class="list-row max-sm:flex-col max-sm:items-stretch">
-            <input
-              class="checkbox shrink-0 max-sm:self-start"
-              type="checkbox"
-              form={selectionForm}
-              name="restaurantId"
-              value={restaurant.id}
-              aria-label={`Select ${restaurant.name}`}
-            />
+          <li class="list-row">
             <div class="min-w-0 flex-1">
               <a class="list-row-link field-label block truncate" href={restaurantHref(restaurant.id)}>{restaurant.name}</a>
               <p class="t-body-sm truncate text-fg-muted">{address}</p>
@@ -120,7 +94,7 @@ const selectionError = submittedForm(Astro.locals, actions.admin.decideRestauran
                 )}
               </p>
             </div>
-            <SuggestionDecision class="shrink-0" restaurantId={restaurant.id} status={restaurant.status} />
+            <SuggestionDecision restaurant={restaurant} compact />
           </li>
         );
       })}

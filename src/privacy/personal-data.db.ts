@@ -73,6 +73,7 @@ export function createPersonalData(client: Client) {
 				suggestions: { columns: { name: true, status: true, createdAt: true }, ...oldestFirst },
 				queuedSuggestions: { columns: { link: true, status: true, name: true, createdAt: true }, ...oldestFirst },
 				citySearches: { columns: { name: true, countryCode: true, status: true, createdAt: true }, ...oldestFirst },
+				citySuggestions: { columns: { name: true, countryCode: true, status: true, createdAt: true }, ...oldestFirst },
 				cityListUpdates: { columns: { status: true, cityCount: true, createdAt: true }, ...oldestFirst },
 				notifications: {
 					columns: { kind: true, readAt: true, createdAt: true },

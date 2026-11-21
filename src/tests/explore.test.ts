@@ -5,7 +5,7 @@ import { coordinatesSchema } from "@src/settings/actions";
 import type { Client } from "@src/db/client";
 import type { Database } from "@src/db";
 import * as s from "@src/db/schema";
-import { exploreHref, restaurantHref } from "@src/hrefs";
+import { exploreHref, restaurantHref, suggestHref } from "@src/hrefs";
 import type { Coordinates } from "@src/map/coordinates";
 import ExplorePage from "@src/pages/explore.astro";
 import { loadSampleCityList } from "@src/tests/cities";
@@ -115,6 +115,71 @@ describe("the most reviewed Restaurants on the explore map", () => {
 	});
 });
 
+function exploreSearch(search: string) {
+	return `/explore?${new URLSearchParams({ q: search })}`;
+}
+
+describe("searching the explore page for a Restaurant", () => {
+	it("lists the approved Restaurants whose name holds the search, however its apostrophes and accents are written", async () => {
+		const { client, db } = createTestDatabase();
+		const jays = insertApproved(client, "Jay´s Döner", near(0, 0));
+		insertRestaurant(client, "Jay´s Pending Döner", near(0, 0));
+		insertApproved(client, "Doner Palace", near(0, 0));
+
+		const { html } = await renderPage(ExplorePage, { db, session: null }, exploreSearch("Jays Doner"));
+
+		expect(rowsOf(html)).toEqual([restaurantHref(jays.id)]);
+		expect(html).not.toContain("No city or restaurant matches");
+	});
+
+	it("lists them beside the map of the City the search finds", async () => {
+		const { client, db } = createTestDatabase();
+		await loadSampleCityList(db, insertUser(client, "root_admin", "admin").id);
+		const parisKebab = insertApproved(client, "Paris Kebab", near(0, 0));
+
+		const { html } = await renderPage(ExplorePage, { db, session: null }, exploreSearch("paris"));
+
+		expect(rowsOf(html)[0]).toBe(restaurantHref(parisKebab.id));
+		expect(html).toContain("Most reviewed on the map");
+	});
+
+	it("shows that nothing was found instead of the map when no City or Restaurant matches, and leads to suggesting either", async () => {
+		const { client, db } = createTestDatabase();
+		const ada = insertUser(client, "ada");
+		client.update(s.users).set(defaultMapCenter).where(eq(s.users.id, ada.id)).run();
+		insertApproved(client, "Doner Palace", near(0, 0));
+
+		const { html } = await renderPage(ExplorePage, { db, session: await signIn(db, ada.id) }, exploreSearch("Jays Doner"));
+
+		expect(html).toContain("No city or restaurant matches “Jays Doner”");
+		expect(markersOf(html)).toEqual([]);
+		expect(html).not.toContain("Most reviewed on the map");
+		expect(html).toContain(`href="${suggestHref("cities", "Jays Doner").replaceAll("&", "&amp;")}"`);
+		expect(html).toContain(`href="${suggestHref("restaurants")}"`);
+	});
+
+	it("shows that nothing was found for a search of nothing", async () => {
+		const { client, db } = createTestDatabase();
+		insertApproved(client, "Doner Palace", near(0, 0));
+
+		const { html } = await renderPage(ExplorePage, { db, session: null }, `${odense}&q=`);
+
+		expect(html).toContain("No city or restaurant found");
+		expect(markersOf(html)).toEqual([]);
+		expect(html).toContain(`href="${suggestHref("cities")}"`);
+		expect(html).toContain(`href="${suggestHref("restaurants")}"`);
+	});
+
+	it("shows the search page, not that nothing was found, before a search", async () => {
+		const { db } = createTestDatabase();
+
+		const { html } = await renderPage(ExplorePage, { db, session: null }, "/explore");
+
+		expect(html).toContain("I’m feeling lucky");
+		expect(html).not.toContain("No city or restaurant");
+	});
+});
+
 describe("feeling lucky on the explore page", () => {
 	async function parisOf(db: Database, client: Client) {
 		await loadSampleCityList(db, insertUser(client, "root_admin", "admin").id);
@@ -139,6 +204,33 @@ describe("feeling lucky on the explore page", () => {
 		insertApproved(client, "Odense Kebab", near(0, 0), 10);
 
 		expect(await feelLucky(db, "pari")).toEqual({ status: 302, location: restaurantHref(best.id) });
+	});
+
+	it("opens the best-rated approved Restaurant whose name holds the search, when no City does", async () => {
+		const { client, db } = createTestDatabase();
+		insertApproved(client, "Jay´s Döner Express", near(0, 0), 6);
+		const best = insertApproved(client, "Jay´s Döner", near(0, 0), 9);
+
+		expect(await feelLucky(db, "jays doner")).toEqual({ status: 302, location: restaurantHref(best.id) });
+	});
+
+	it("shows that nothing was found when no Restaurant is approved", async () => {
+		const { client, db } = createTestDatabase();
+		insertRestaurant(client, "Pending Kebab", near(0, 0));
+
+		const { html } = await renderPage(ExplorePage, { db, session: null }, "/explore?lucky=");
+
+		expect(html).toContain("No city or restaurant found");
+		expect(html).toContain(`href="${suggestHref("restaurants")}"`);
+	});
+
+	it("shows that nothing was found when no City or Restaurant matches the search", async () => {
+		const { client, db } = createTestDatabase();
+		insertApproved(client, "Doner Palace", near(0, 0));
+
+		const { html } = await renderPage(ExplorePage, { db, session: null }, `/explore?${new URLSearchParams({ q: "jays", lucky: "" })}`);
+
+		expect(html).toContain("No city or restaurant matches “jays”");
 	});
 });
 

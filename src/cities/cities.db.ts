@@ -3,9 +3,12 @@ import { authorizedSubjectRead, authorizedSubjectWrite } from "@src/db/authorize
 import type { Client, Transaction } from "@src/db/client";
 import { isProblem } from "@src/db/problem";
 import * as s from "@src/db/schema";
-import type { CityGroupRow } from "@src/db/schema";
+import type { CityCountKind, CityGroupRow } from "@src/db/schema";
 import { groupPrefix, searchKey, type CityList } from "@src/cities/geonames";
 import type { Page, PageRequest } from "@src/pagination";
+import { cursorList } from "@src/db/pagination";
+
+const addedPages = cursorList("addedCities", ["population", "cityId"], "desc");
 
 export interface City {
 	id: number;
@@ -112,6 +115,24 @@ export function createCities(client: Client, wake: () => void) {
 
 		async list(query: string, page: PageRequest): Promise<Page<City>> {
 			return pageOf(matchingRows(client, query), page);
+		},
+
+		async listAdded(page: PageRequest) {
+			return addedPages(page, (seek) =>
+				client.query.addedCities.findMany({
+					columns: { cityId: true, name: true, region: true, countryCode: true, population: true },
+					with: { citySearch: { columns: { approvedCount: true } } },
+					...seek({}),
+				}),
+			);
+		},
+
+		async counts(viewerId: number | null) {
+			return authorizedSubjectRead(client, viewerId, "admin-console:view", async (): Promise<Record<CityCountKind, number>> => {
+				const counts = { suggested: 0, added: 0 };
+				for (const { kind, count } of await client.query.cityCounts.findMany()) counts[kind] = count;
+				return counts;
+			});
 		},
 
 		async status(viewerId: number | null) {

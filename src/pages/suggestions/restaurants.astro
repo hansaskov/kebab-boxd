@@ -1,6 +1,6 @@
 ---
 import { actions } from "astro:actions";
-import BaseLayout from "@src/layouts/BaseLayout.astro";
+import SuggestionsLayout from "@src/layouts/SuggestionsLayout.astro";
 import FieldInput from "@src/components/FieldInput.astro";
 import Pagination from "@src/components/Pagination.astro";
 import RelativeTime from "@src/components/RelativeTime.astro";
@@ -21,7 +21,7 @@ const { page, queued = [] } = await db.load({
 });
 const session = await Astro.locals.session();
 if (!session) {
-  return Astro.redirect(signInHref(Astro.url, "suggest"));
+  return Astro.redirect(signInHref(Astro.url, "suggest-restaurant"));
 }
 if (isProblem(page)) {
   return Astro.rewrite(refusalPage[page.problem]);
@@ -44,16 +44,15 @@ const queuedLabels: Record<QueuedSuggestionStatus, string> = {
 };
 ---
 
-<BaseLayout
+<SuggestionsLayout
+  kind="restaurants"
   session={session}
   title="Suggest a restaurant"
   description="Suggest a kebab restaurant that is missing from Kebab Boxd"
   prefetchUrls={[searchHref("restaurants")]}
   toast={toast}
 >
-  <h1>Suggest a restaurant</h1>
-
-  <form class="mt-4" method="post" action={actions.restaurants.suggest}>
+  <form class="mt-6" method="post" action={actions.restaurants.suggest}>
     <fieldset class="settings-card">
       <FieldInput
         label="Google Maps link"
@@ -103,4 +102,4 @@ const queuedLabels: Record<QueuedSuggestionStatus, string> = {
       {navigation && <Pagination id="suggestion-pages" class="mt-4" aria-label="Suggestion pages" navigation={navigation} />}
     </section>
   )}
-</BaseLayout>
+</SuggestionsLayout>

@@ -1,23 +1,26 @@
 ---
-import { Check, X } from "@lucide/astro";
 import { actions } from "astro:actions";
-import type { HTMLAttributes } from "astro/types";
+import type { ComponentProps } from "astro/types";
+import DecisionForm, { type Decision } from "@src/components/DecisionForm.astro";
 import type { RestaurantStatus } from "@src/db/schema";
 
-interface Props extends HTMLAttributes<"form"> {
-  restaurantId: number;
-  status: RestaurantStatus;
+interface Props extends Omit<ComponentProps<typeof DecisionForm>, "action" | "subjectField" | "choice" | "decisions" | "subject"> {
+  restaurant: { id: number; name: string; status: RestaurantStatus };
 }
 
-const { restaurantId, status, class: className, ...props } = Astro.props;
+const { restaurant, ...props } = Astro.props;
+
+const decisions: (Decision & { value: Exclude<RestaurantStatus, "pending"> })[] = [
+  { value: "approved", label: "Approve", accepts: true },
+  { value: "rejected", label: "Reject", accepts: false },
+];
 ---
 
-<form class:list={["flex gap-2", className]} method="post" action={actions.admin.decideRestaurants} {...props}>
-  <input type="hidden" name="restaurantId" value={restaurantId} />
-  {status !== "approved" && (
-    <button class="btn btn-primary btn-sm" type="submit" name="status" value="approved"><Check size={16} aria-hidden="true" />Approve</button>
-  )}
-  {status !== "rejected" && (
-    <button class="btn btn-danger btn-sm" type="submit" name="status" value="rejected"><X size={16} aria-hidden="true" />Reject</button>
-  )}
-</form>
+<DecisionForm
+  action={actions.admin.decideRestaurant}
+  subjectField={{ name: "restaurantId", value: restaurant.id }}
+  choice="status"
+  decisions={decisions.filter((decision) => decision.value !== restaurant.status)}
+  subject={restaurant.name}
+  {...props}
+/>

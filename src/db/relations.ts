@@ -39,6 +39,7 @@ export const relations = defineRelations(s, (r) => ({
     }),
     queuedSuggestions: r.many.suggestionQueue(),
     citySearches: r.many.citySearches(),
+    citySuggestions: r.many.citySuggestions(),
     cityListUpdates: r.many.cityListUpdates(),
   },
 
@@ -209,6 +210,26 @@ export const relations = defineRelations(s, (r) => ({
   citySearchCandidates: {
     citySearch: r.one.citySearches({
       from: r.citySearchCandidates.citySearchId,
+      to: r.citySearches.id,
+      optional: false,
+    }),
+  },
+
+  citySuggestions: {
+    suggester: r.one.users({
+      from: r.citySuggestions.suggestedBy,
+      to: r.users.id,
+      optional: false,
+    }),
+    citySearch: r.one.citySearches({
+      from: r.citySuggestions.citySearchId,
+      to: r.citySearches.id,
+    }),
+  },
+
+  addedCities: {
+    citySearch: r.one.citySearches({
+      from: r.addedCities.citySearchId,
       to: r.citySearches.id,
       optional: false,
     }),

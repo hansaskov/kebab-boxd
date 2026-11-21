@@ -1,0 +1,23 @@
+---
+import type { ComponentProps } from "astro/types";
+import BaseLayout from "@src/layouts/BaseLayout.astro";
+import TabNav from "@src/components/TabNav.astro";
+import { suggestHref, suggestionKinds, type SuggestionKind } from "@src/hrefs";
+
+interface Props extends Omit<ComponentProps<typeof BaseLayout>, "prefetchUrls"> {
+  kind: SuggestionKind;
+  prefetchUrls?: string[];
+}
+
+const { kind, prefetchUrls = [], ...props } = Astro.props;
+
+const labels: Record<SuggestionKind, string> = { restaurants: "Restaurants", cities: "Cities" };
+const tabs = suggestionKinds.map((option) => ({ label: labels[option], href: suggestHref(option), current: option === kind }));
+const otherKinds = suggestionKinds.filter((option) => option !== kind).map((option) => suggestHref(option));
+---
+
+<BaseLayout prefetchUrls={[...otherKinds, ...prefetchUrls]} {...props}>
+  <h1>Suggestions</h1>
+  <TabNav class="mt-4" aria-label="What to suggest" tabs={tabs} />
+  <slot />
+</BaseLayout>

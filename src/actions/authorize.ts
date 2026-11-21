@@ -3,6 +3,7 @@ import { z } from "astro/zod";
 import { can, resourceOf, type Permission, type ResourceName, type Subject } from "@src/auth/permissions";
 import { isProblem, type Problem } from "@src/db/problem";
 import { maxQueuedPerUser } from "@src/restaurants/suggestion-queue";
+import { maxWaitingCitySuggestionsPerUser } from "@src/cities/city-suggestions";
 import { pictureFormatNames } from "@src/pictures/store";
 import { maxPicturesPerReview } from "@src/reviews/reviews";
 import { usernameSchema } from "@src/actions/schemas";
@@ -42,6 +43,8 @@ const forbidden: Record<Permission, string> = {
   "admin-console:view": "You cannot open the admin console.",
   "city-search:start": "You cannot search cities for restaurants.",
   "city-list:update": "You cannot update the city list.",
+  "city:suggest": "You cannot suggest cities.",
+  "city-suggestion:decide": "You cannot accept or decline suggested cities.",
 };
 
 const notFound: Record<ResourceName, string> = {
@@ -60,6 +63,10 @@ const problems: Record<Exclude<Problem["problem"], "not-found" | "forbidden">, [
   "city-search-running": ["CONFLICT", "The restaurants of this city are already being searched for."],
   "city-search-not-found": ["NOT_FOUND", "The search does not exist."],
   "city-search-finished": ["CONFLICT", "The search is done. Start a new one to search the city again."],
+  "city-searched": ["CONFLICT", "The restaurants of this city are already on Kebab Boxd."],
+  "city-suggested": ["CONFLICT", "This city is already suggested."],
+  "city-suggestions-full": ["TOO_MANY_REQUESTS", `You have ${maxWaitingCitySuggestionsPerUser} cities waiting. Suggest more when an admin has looked at them.`],
+  "city-suggestion-not-found": ["NOT_FOUND", "The suggestion is gone. An admin may have accepted or declined it."],
 };
 
 function toActionError(result: Problem) {

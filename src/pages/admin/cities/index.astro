@@ -6,32 +6,51 @@ import PagedSection from "@src/components/PagedSection.astro";
 import RelativeTime from "@src/components/RelativeTime.astro";
 import SearchForm from "@src/components/SearchForm.astro";
 import TabNav from "@src/components/TabNav.astro";
+import CitySuggestionDecision from "@src/cities/CitySuggestionDecision.astro";
 import { isProblem } from "@src/db/problem";
 import { adminTabs } from "@src/admin/tabs";
 import type { CitySearchStatus } from "@src/db/schema";
 import { successToast } from "@src/actions/toast";
+import { succeededOn } from "@src/actions/outcome";
 import { noCityText } from "@src/cities/geonames";
 import { regionAndCountry } from "@src/cities/country";
 import { plural } from "@src/plural";
-import { adminCitySearchHref, adminRestaurantsHref, profileHref, refusalPage, signInHref } from "@src/hrefs";
-import { parsePageRequest } from "@src/pagination";
-import { parseSearch } from "@src/params";
+import { adminCitySearchHref, adminRestaurantsHref, exploreCityHref, profileHref, refusalPage, signInHref } from "@src/hrefs";
+import { firstPageHref, parsePageRequest } from "@src/pagination";
+import { parseOption, parseSearch } from "@src/params";
 
 const maxResults = 20;
+const lists = ["suggested", "searched"] as const;
+type CityListName = (typeof lists)[number];
+const [defaultList] = lists;
 const query = parseSearch(Astro.url.searchParams);
+const shown = parseOption(Astro.url.searchParams, "list", lists, defaultList);
+const pageRequest = parsePageRequest(Astro.url);
 const { db } = Astro.locals;
-const { list, results = [], searches } = await db.load({
+const { list, results = [], counts, chosen } = await db.load({
   list: db.cities.status(db.viewer),
   results: query ? db.citySearches.findCities(query, maxResults, db.viewer) : undefined,
-  searches: db.citySearches.list(db.viewer, parsePageRequest(Astro.url)),
+  counts: db.cities.counts(db.viewer),
+  chosen: db.choose(shown, {
+    suggested: db.citySuggestions.listWaiting(db.viewer, pageRequest),
+    searched: db.citySearches.list(db.viewer, pageRequest),
+  }),
 });
 const session = await Astro.locals.session();
 if (!session) {
   return Astro.redirect(signInHref(Astro.url, "admin"));
 }
-if (isProblem(list) || isProblem(results) || isProblem(searches)) {
+if (isProblem(list) || isProblem(results) || isProblem(counts) || isProblem(chosen.result)) {
   return Astro.rewrite(refusalPage.forbidden);
 }
+
+const listLabels: Record<CityListName, string> = { suggested: "Suggested", searched: "Searched" };
+const listTabs = lists.map((option) => ({
+  label: listLabels[option],
+  count: option === "suggested" ? counts.suggested : undefined,
+  href: firstPageHref(Astro.url, { list: option === defaultList ? undefined : option }),
+  current: option === shown,
+}));
 
 const people = new Intl.NumberFormat("en");
 type SearchRow = { status: CitySearchStatus; attempts: number; restaurantCount: number; candidateCount: number };
@@ -51,8 +70,11 @@ function searchLabel({ status, attempts, restaurantCount, candidateCount }: Sear
 
 const isDownloadingFirstList = list.isUpdating && !list.current;
 
+const searchStarted = { title: "Search started", text: "You get a notification when it is done." };
+const decided = succeededOn(Astro.locals, actions.admin.decideCitySuggestion);
 const toast =
-  successToast(Astro.locals, actions.admin.startCitySearch, { title: "Search started", text: "You get a notification when it is done." }) ??
+  successToast(Astro.locals, actions.admin.startCitySearch, searchStarted) ??
+  (decided === "accepted" ? searchStarted : decided === "declined" ? { title: "Suggestion declined" } : undefined) ??
   successToast(Astro.locals, actions.admin.updateCityList, { title: "Download started", text: "The city list is downloaded in the background." });
 ---
 
@@ -77,7 +99,7 @@ const toast =
       {results.length > 0 && (
         <ul class="list mt-4" aria-label="Cities">
           {results.map((city) => (
-            <li class="list-row max-sm:flex-col max-sm:items-stretch">
+            <li class="list-row">
               <div class="min-w-0 flex-1">
                 <p class="field-label truncate">{city.name}</p>
                 <p class="t-body-sm truncate text-fg-muted">{regionAndCountry(city)} · {people.format(city.population)} people</p>
@@ -88,7 +110,9 @@ const toast =
                 <form class="shrink-0" method="post" action={actions.admin.startCitySearch}>
                   <input type="hidden" name="cityId" value={city.id} />
                   <input type="hidden" name="cityName" value={city.name} />
-                  <button class="btn btn-primary btn-sm" type="submit"><MapPinned size={16} aria-hidden="true" />Find restaurants</button>
+                  <button class="btn btn-primary btn-sm max-sm:w-9 max-sm:px-0" type="submit" aria-label={`Find restaurants in ${city.name}`}>
+                    <MapPinned size={16} aria-hidden="true" /><span class="max-sm:sr-only">Find restaurants</span>
+                  </button>
                 </form>
               )}
             </li>
@@ -98,32 +122,53 @@ const toast =
     </>
   )}
 
-  <PagedSection class="mt-8" aria-label="Searches" page={searches} empty="No city has been searched yet.">
-    <h2 slot="heading" class="mb-3">Searches</h2>
-    <ul class="list">
-      {searches.items.map((search) => (
-        <li class="list-row">
-          <div class="min-w-0 flex-1">
-            <a class="list-row-link field-label block truncate" href={adminCitySearchHref(search.id)}>{search.name}</a>
-            <p class="t-body-sm truncate text-fg-muted">
-              {regionAndCountry(search)}
-              {" · "}
-              {search.starter && (
-                <>
-                  <a class="link link-hover" href={profileHref(search.starter.username)}>{search.starter.fullname}</a>
-                  {" · "}
-                </>
-              )}
-              <RelativeTime date={search.createdAt} />
-            </p>
-          </div>
-          <span class:list={["tag shrink-0 tabular-nums", { "text-danger": search.status === "failed" || (search.status === "queued" && search.attempts > 0) }]}>
-            {searchLabel(search)}
-          </span>
-        </li>
-      ))}
-    </ul>
-  </PagedSection>
+  <TabNav class="mt-8" aria-label="Filter cities" tabs={listTabs} />
+
+  {chosen.key === "suggested" ? (
+    <PagedSection class="mt-4" aria-label="Suggested cities" page={chosen.result} empty="No cities are suggested.">
+      <ul class="list">
+        {chosen.result.items.map((suggestion) => (
+          <li class="list-row">
+            <div class="min-w-0 flex-1">
+              <a class="list-row-link field-label block truncate" href={exploreCityHref(suggestion.name, suggestion.cityId)}>{suggestion.name}</a>
+              <p class="t-body-sm truncate text-fg-muted">{regionAndCountry(suggestion)} · {people.format(suggestion.population)} people</p>
+              <p class="t-body-sm text-fg-muted">
+                <a class="link link-hover" href={profileHref(suggestion.suggester.username)}>{suggestion.suggester.fullname}</a>
+                {" · "}
+                <RelativeTime date={suggestion.createdAt} />
+              </p>
+            </div>
+            <CitySuggestionDecision suggestion={suggestion} compact />
+          </li>
+        ))}
+      </ul>
+    </PagedSection>
+  ) : (
+    <PagedSection class="mt-4" aria-label="Searched cities" page={chosen.result} empty="No city has been searched yet.">
+      <ul class="list">
+        {chosen.result.items.map((search) => (
+          <li class="list-row">
+            <div class="min-w-0 flex-1">
+              <a class="list-row-link field-label block truncate" href={adminCitySearchHref(search.id)}>{search.name}</a>
+              <p class="t-body-sm truncate text-fg-muted">{regionAndCountry(search)}</p>
+              <p class="t-body-sm text-fg-muted">
+                {search.starter && (
+                  <>
+                    <a class="link link-hover" href={profileHref(search.starter.username)}>{search.starter.fullname}</a>
+                    {" · "}
+                  </>
+                )}
+                <RelativeTime date={search.createdAt} />
+              </p>
+            </div>
+            <span class:list={["tag shrink-0 tabular-nums", { "text-danger": search.status === "failed" || (search.status === "queued" && search.attempts > 0) }]}>
+              {searchLabel(search)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </PagedSection>
+  )}
 
   <section class="mt-8" aria-labelledby="city-list-heading">
     <h2 id="city-list-heading">City list</h2>

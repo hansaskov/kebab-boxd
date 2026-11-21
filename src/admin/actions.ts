@@ -3,19 +3,18 @@ import { z } from "astro/zod";
 import { orThrow, requireSession, targetUserSchema } from "@src/actions/authorize";
 import { roles } from "@src/users/users";
 import { idSchema } from "@src/actions/schemas";
-import { pageSizes } from "@src/pagination";
 import { adminUserHref } from "@src/hrefs";
+import { cityTargetSchema } from "@src/cities/actions";
+import { citySuggestionDecisions } from "@src/cities/city-suggestions";
 
-export const maxDecidedAtOnce = Math.max(...pageSizes);
-
-export const decisionSchema = z.object({
-  restaurantId: z.array(idSchema).min(1, "Choose at least one restaurant.").max(maxDecidedAtOnce),
+export const restaurantDecisionSchema = z.object({
+  restaurantId: idSchema,
   status: z.enum(["approved", "rejected"]),
 });
 
-export const citySearchSchema = z.object({
-  cityId: idSchema,
-  cityName: z.string().trim().min(1).max(200),
+export const citySuggestionDecisionSchema = z.object({
+  citySuggestionId: idSchema,
+  decision: z.enum(citySuggestionDecisions),
 });
 
 export const citySearchTargetSchema = z.object({
@@ -40,22 +39,32 @@ function banAction(write: "ban" | "unban") {
 }
 
 export const adminActions = {
-  decideRestaurants: defineAction({
+  decideRestaurant: defineAction({
     accept: "form",
-    input: decisionSchema,
+    input: restaurantDecisionSchema,
     handler: async ({ restaurantId, status }, { locals }) => {
       const { db } = locals;
       const { user: actor } = await requireSession(locals);
-      return orThrow(await db.load(db.restaurants.decide(actor.id, restaurantId, status)));
+      orThrow(await db.load(db.restaurants.decide(actor.id, restaurantId, status)));
     },
   }),
   startCitySearch: defineAction({
     accept: "form",
-    input: citySearchSchema,
+    input: cityTargetSchema,
     handler: async ({ cityId, cityName }, { locals }) => {
       const { db } = locals;
       const { user: actor } = await requireSession(locals);
       orThrow(await db.load(db.citySearches.start(actor.id, cityId, cityName)));
+    },
+  }),
+  decideCitySuggestion: defineAction({
+    accept: "form",
+    input: citySuggestionDecisionSchema,
+    handler: async ({ citySuggestionId, decision }, { locals }) => {
+      const { db } = locals;
+      const { user: actor } = await requireSession(locals);
+      orThrow(await db.load(db.citySuggestions.decide(actor.id, citySuggestionId, decision)));
+      return decision;
     },
   }),
   retryCitySearch: defineAction({

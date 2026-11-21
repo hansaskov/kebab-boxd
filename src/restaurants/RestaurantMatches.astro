@@ -1,0 +1,19 @@
+---
+import type { ComponentProps } from "astro/types";
+import PreviewSection from "@src/components/PreviewSection.astro";
+import RestaurantList from "@src/restaurants/RestaurantList.astro";
+import type { RestaurantSummaryPage } from "@src/restaurants/restaurants.db";
+import { withCityAndReviews } from "@src/restaurants/restaurants";
+import { searchHref } from "@src/hrefs";
+
+interface Props extends Omit<ComponentProps<typeof PreviewSection>, "heading" | "more"> {
+  page: RestaurantSummaryPage;
+  search: string;
+}
+
+const { page, search, ...props } = Astro.props;
+---
+
+<PreviewSection heading="Restaurants" more={page.next && { href: searchHref("restaurants", search), label: "All restaurants" }} {...props}>
+  <RestaurantList class="mt-3" restaurants={withCityAndReviews(page.items)} />
+</PreviewSection>

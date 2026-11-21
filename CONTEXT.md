@@ -17,7 +17,7 @@ The Google Maps links users have suggested that have not become Restaurants. A u
 _Avoid_: Jobs, Imports, Backlog
 
 **City**:
-A populated place on the CityList, with its name, region, country, coordinates and population. A CitySearch looks for Restaurants around one. The search of the site lists the Cities whose name starts with it before the Restaurants and Users it finds, and each leads to its map. A search of three letters or more finds the Restaurants whose name or City holds it, and the Users whose name or Username holds it, without regard to letter case or accents; a shorter one finds those whose name starts with it.
+A populated place on the CityList, with its name, region, country, coordinates and population. A CitySearch looks for Restaurants around one. The search of the site lists the Cities whose name starts with it before the Restaurants and Users it finds, and each leads to its map. A search of three letters or more finds the Restaurants whose name or City holds each of its words, and the Users whose name or Username holds each of them, in any order, without regard to letter case, accents or apostrophes, so `jays doner` finds Jay´s Döner. A word of one or two letters is kept with the word after it, or, at the end, with the word before it, so `grill 50` does not find Grill 51. A shorter search finds those whose name starts with it.
 _Avoid_: Town, Municipality, Place
 
 **CityList**:
@@ -25,8 +25,16 @@ The cities with at least 1,000 people, about 170,000 of them, from GeoNames. Emp
 _Avoid_: Cities table, Gazetteer
 
 **CitySearch**:
-An Admin's request to find the kebab Restaurants of a City in OpenStreetMap. It looks for fast food places and restaurants whose cuisine or name says kebab, döner, shawarma, gyros or the like, within a circle around the City that grows with its population. Each place it finds becomes a Restaurant with Status:approved, without a User who suggested it, unless it already is a Restaurant: one with the same OpenStreetMap id, or the same name, ignoring letter case, within 150 m, whatever its status. So a Restaurant an Admin rejected is not found again. Only one CitySearch for a City runs at a time. It asks the public Overpass servers in turn until one answers, and tries again later, up to 5 times, when none does. Its log tells the Admins each server it asked and what it answered, and each place it could not look up. An Admin may try a CitySearch again at once, while it waits or after it failed. When it is done, the Admin who started it is notified, and is led to the Restaurants it found, to reject several at once that do not serve kebab.
+An Admin's request to find the kebab Restaurants of a City in OpenStreetMap. It looks for fast food places and restaurants whose cuisine or name says kebab, döner, shawarma, gyros or the like, within a circle around the City that grows with its population. Each place it finds becomes a Restaurant with Status:approved, without a User who suggested it, unless it already is a Restaurant: one with the same OpenStreetMap id, or the same name, ignoring letter case, within 150 m, whatever its status. So a Restaurant an Admin rejected is not found again. Only one CitySearch for a City runs at a time. It asks the public Overpass servers in turn until one answers, and tries again later, up to 5 times, when none does. Its log tells the Admins each server it asked and what it answered, and each place it could not look up. An Admin may try a CitySearch again at once, while it waits or after it failed. When it is done, the Admin who started it is notified, and is led to the Restaurants it found, to reject each that does not serve kebab.
 _Avoid_: Import, Crawl, Scan
+
+**CitySuggestion**:
+A User's request that an Admin search a City on the CityList for its Restaurants. It waits until an Admin accepts it, which starts a CitySearch of the City, or joins the one that runs, or declines it, which removes it, so the City may be suggested again. A CitySearch an Admin starts for a City accepts the CitySuggestion that waits for it. A City is suggested once while it waits, and not while a CitySearch of it runs or after one has finished. A User may have 5 CitySuggestions waiting at a time. An accepted CitySuggestion stays with its User, who is led to the City on the map. The Suggestions of a User show Restaurants and Cities under one heading, and a map of a City without Restaurants leads to them.
+_Avoid_: CityRequest, Wish
+
+**AddedCity**:
+A City a CitySearch has finished for, once however many have. Everyone sees the list of AddedCities, the most populous first, each with the number of approved Restaurants its latest CitySearch found, and leading to its map. The admin console counts them beside the waiting CitySuggestions and the CityList.
+_Avoid_: Covered city, Searched city
 
 **GoogleMapsId**:
 The id of a place in a Google Maps link, such as `0x464cdf40a60240ff:0x42ef3a5ea295d42e`.
@@ -101,7 +109,7 @@ The unique handle identifying a User. 3–30 characters from `A–Z`, `a–z`, `
 _Avoid_: Handle, DisplayName, Nickname
 
 **Admin**:
-A role on a User. Admins can approve or reject Restaurants, several at once, start CitySearches and update the CityList. Only the Restaurants Users suggest wait for an Admin. Not a separate entity type. An Admin is able to manage all users and content, this entails banning users, suspending reviews, and restaurants. An Admin can give the role to another User or take it away, but cannot change their own role, so there is always at least one Admin. A banned User cannot be given the role or have it taken away until the ban is lifted, and an Admin cannot be banned, so a banned Admin cannot exist. While a stage has no Admin, the User who signs in with its bootstrap email address, verified by the Provider, becomes the first one.
+A role on a User. Admins approve or reject Restaurants one at a time, accept or decline CitySuggestions, start CitySearches and update the CityList. Only the Restaurants Users suggest wait for an Admin. Not a separate entity type. An Admin is able to manage all users and content, this entails banning users, suspending reviews, and restaurants. An Admin can give the role to another User or take it away, but cannot change their own role, so there is always at least one Admin. A banned User cannot be given the role or have it taken away until the ban is lifted, and an Admin cannot be banned, so a banned Admin cannot exist. While a stage has no Admin, the User who signs in with its bootstrap email address, verified by the Provider, becomes the first one.
 _Avoid_: Moderator, Staff, Manager
 
 **Permission**:
@@ -113,7 +121,7 @@ A hosted image stored in blob storage (only the URL is in the database). Used fo
 _Avoid_: Image, Photo, Avatar
 
 **Location**:
-A structured physical address for a Restaurant: address lines, city, postal code, region, country, plus required latitude/longitude coordinates. Not used for Users, users store coordinates directly on their own record, and only they can see them, not even an Admin. The map starts at the coordinates of the User, which they write in their settings or set to the middle of the map. A Visitor, or a User without coordinates, is first asked to search for a City near them. A search moves the map to a City. Feeling lucky skips the map and opens the best-rated Restaurant around the City, or, without a search, any approved Restaurant.
+A structured physical address for a Restaurant: address lines, city, postal code, region, country, plus required latitude/longitude coordinates. Not used for Users, users store coordinates directly on their own record, and only they can see them, not even an Admin. The map starts at the coordinates of the User, which they write in their settings or set to the middle of the map. A Visitor, or a User without coordinates, is first asked to search for a City near them. A search moves the map to a City, and lists above it the approved Restaurants whose name holds the search, the most reviewed first. A search of nothing, or one neither a City nor a Restaurant matches, shows instead of the map that nothing was found, and leads to suggesting a City or a Restaurant. Feeling lucky skips the map and opens the best-rated Restaurant around the City, or, when no City matches, the best-rated Restaurant whose name holds the search, or, without a search, any approved Restaurant; when it finds none, it shows that nothing was found.
 _Avoid_: Address, Spot, Place
 
 **Cluster**:
