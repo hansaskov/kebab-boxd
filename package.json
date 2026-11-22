@@ -20,26 +20,26 @@
     "lint:fix": "oxlint --fix"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "14.4.8",
-    "@lucide/astro": "^1.73.0",
-    "astro": "7.4.12",
-    "drizzle-orm": "1.0.0-rc.5",
+    "@astrojs/cloudflare": "14.4.9",
+    "@lucide/astro": "^1.77.0",
+    "astro": "7.4.13",
+    "drizzle-orm": "1.0.0-rc.6",
     "sst": "^4.17.2"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
-    "@cloudflare/workers-types": "^5.20261116.1",
+    "@cloudflare/workers-types": "^5.20261121.1",
     "@oxlint/plugins": "1.94.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
-    "drizzle-kit": "1.0.0-rc.5",
+    "drizzle-kit": "1.0.0-rc.6",
     "esbuild": "0.28.2",
-    "miniflare": "5.20261023.3-beta",
+    "miniflare": "5.20261119.0-beta",
     "oxlint": "^1.94.0",
     "sharp": "0.35.5",
     "tailwindcss": "^4.3.5",
     "typescript": "6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.1"
   },
   "devEngines": {
     "runtime": {

@@ -147,7 +147,7 @@ export function createRestaurants(client: Client) {
 				name: located.name,
 				ratingAvg: located.ratingAvg,
 				reviewCount: located.reviewCount,
-				count: sql<number>`count(*) ${ofCluster}`.as("count"),
+				count: sql`count(*) ${ofCluster}`.mapWith(Number).as("count"),
 				latitude: sql<number>`avg(${located.latitude}) ${ofCluster}`.as("average_latitude"),
 				longitude: sql<number>`avg(${located.longitude}) ${ofCluster}`.as("average_longitude"),
 				north: sql<number>`max(${located.latitude}) ${ofCluster}`.as("north"),
@@ -190,7 +190,7 @@ export function createRestaurants(client: Client) {
 		const ranked = client
 			.select({
 				bestId: inView.bestId,
-				count: sql<number>`sum(${inView.count}) ${ofCluster}`.as("count"),
+				count: sql`sum(${inView.count}) ${ofCluster}`.mapWith(Number).as("count"),
 				latitude: sql<number>`sum(${inView.latitudeSum}) ${ofCluster} / sum(${inView.count}) ${ofCluster}`.as("average_latitude"),
 				longitude: sql<number>`sum(${inView.longitudeSum}) ${ofCluster} / sum(${inView.count}) ${ofCluster}`.as("average_longitude"),
 				north: sql<number>`max(${inView.north}) ${ofCluster}`.as("north"),
