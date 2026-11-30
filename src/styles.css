@@ -8,6 +8,16 @@
   src: url("./layouts/google-sans-medium-latin.woff2") format("woff2");
 }
 
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation: none;
+}
+
 :root {
   --pr-paper-0: oklch(99.4% 0.002 85);
   --pr-paper-50: oklch(97.6% 0.005 80);
